@@ -72,6 +72,7 @@ def test_create_instance_uses_readme_spec():
         runtime="kata",
         security_opt="label=type:container_kvm_t",
         user_name="alice",
+        hide_devices=False,
     )
     image, _, kwargs = client.run_calls[0]
     assert image == "dvps:local"
@@ -116,11 +117,32 @@ def test_create_instance_with_lxcfs(tmp_path):
         runtime="runc",
         security_opt="",
         user_name="alice",
+        hide_devices=False,
         lxcfs=True,
     )
     _, _, kwargs = client.run_calls[0]
     assert kwargs["volumes"]["alice-root"] == {"bind": "/root", "mode": "rw"}
     assert kwargs["security_opt"] is None  # empty security opt becomes None
+
+
+def test_hide_devices_masks(tmp_path):
+    client = FakeDockerClient()
+    docker_ops.create_instance(
+        client,
+        image="dvps:local",
+        name="alice",
+        port=2201,
+        public_key="ssh-ed25519 AAAA x",
+        memory="1g",
+        cpus=2.0,
+        pids_limit=1024,
+        runtime="runc",
+        security_opt="",
+        user_name="alice",
+        lxcfs=False,
+    )
+    _, _, kwargs = client.run_calls[0]
+    assert kwargs["tmpfs"] == {"/sys/block": ""}
 
 
 def test_create_instance_cleans_up_volume_on_failure():
@@ -143,6 +165,7 @@ def test_create_instance_cleans_up_volume_on_failure():
             runtime="kata",
             security_opt="label=type:container_kvm_t",
             user_name="alice",
+        hide_devices=False,
         )
     assert client._volumes["alice-root"].removed
 

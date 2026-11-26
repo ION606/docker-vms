@@ -93,6 +93,14 @@ lxcfs's cgroup-aware files (`meminfo`, `cpuinfo`, `uptime`, `stat`,
 shows the instance's real limits. Existing instances get it on recreate. Set
 `LXCFS=false` in `/etc/dvps-admin.env` to disable the mounts.
 
+Related: containers share the host kernel, so `/sys/block` would otherwise
+expose the host's disks to `lsblk` (visibility only — there are no device
+nodes, `mknod` is blocked, and the device cgroup denies access; nothing can
+be read or mounted). New instances mask it with an empty tmpfs, so `lsblk`
+inside a VM shows nothing. Set `HIDE_DEVICES=false` to disable. Docker blocks
+bind-mounts over `/proc`, so `/proc/partitions` remains readable if someone
+cats it directly — cosmetic only.
+
 ## Storage quotas
 
 New instances get an enforceable storage quota: a sparse ext4 image per

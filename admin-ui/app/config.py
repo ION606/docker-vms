@@ -36,6 +36,7 @@ class Settings:
     storage_quota: bool = True
     storage_default: str = "5g"
     storage_dir: str = "/var/lib/dvps-admin"
+    hide_devices: bool = True
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -91,4 +92,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         storage_quota=env.get("STORAGE_QUOTA", "").strip().lower() not in {"0", "false", "no"},
         storage_default=env.get("STORAGE_DEFAULT", "5g"),
         storage_dir=env.get("STORAGE_DIR", "/var/lib/dvps-admin"),
+        hide_devices=env.get("HIDE_DEVICES", "").strip().lower() not in {"0", "false", "no"},
     )

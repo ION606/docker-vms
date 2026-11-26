@@ -147,6 +147,13 @@ def lxcfs_volumes(base: Path = LXCFS_PROC) -> dict[str, dict[str, str]]:
     return volumes
 
 
+def host_device_masks() -> dict[str, str]:
+    """An empty tmpfs over /sys/block: lsblk/blkid in the guest then show
+    nothing about host hardware. (Docker 29 blocks binds over /proc, so
+    /proc/partitions stays visible if someone cats it directly — cosmetic.)"""
+    return {"/sys/block": ""}
+
+
 def create_instance(
     client: Any,
     *,
@@ -163,6 +170,7 @@ def create_instance(
     user_name: str,
     lxcfs: bool = True,
     root_bind: str = "",
+    hide_devices: bool = True,
 ) -> Any:
     if not public_key and not password_hash:
         raise ValidationError("An instance needs an SSH public key or a password.")
@@ -181,6 +189,9 @@ def create_instance(
         volumes = {volume: {"bind": "/root", "mode": "rw"}}
     if lxcfs:
         volumes.update(lxcfs_volumes())
+    tmpfs = None
+    if hide_devices:
+        tmpfs = host_device_masks()
     try:
         return client.containers.run(
         image,
@@ -195,6 +206,7 @@ def create_instance(
         nano_cpus=int(cpus * 1e9),
         pids_limit=pids_limit,
         restart_policy={"Name": "unless-stopped"},
+        tmpfs=tmpfs,
         log_config={
             "Type": "json-file",
             "Config": {"max-size": "20m", "max-file": "3"},

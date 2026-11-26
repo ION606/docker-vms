@@ -359,6 +359,7 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
                 user_name=user.name,
                 lxcfs=settings.lxcfs,
                 root_bind=root_bind,
+                hide_devices=settings.hide_devices,
             )
         except Exception:
             if storage_size:
