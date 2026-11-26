@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from .. import db, docker_ops, router as ssh_router, storage as storage_mod
-from ..auth import is_admin, require_admin
+from ..auth import current_user_id, is_admin, require_admin
 from ..web import get_db, get_docker, redirect, render
 
 router = APIRouter()
@@ -64,9 +64,12 @@ def login_page(request: Request):
 
 
 @router.get("/")
-def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    require_admin(request)
-    return render(request, "dashboard.html", **_dashboard_ctx(request, conn))
+def home(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    if is_admin(request):
+        return render(request, "dashboard.html", **_dashboard_ctx(request, conn))
+    if current_user_id(request) is not None:
+        return redirect("/u/")
+    return render(request, "home.html")
 
 
 @router.get("/partials/instances")

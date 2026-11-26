@@ -58,11 +58,11 @@ def test_user_login_and_logout(client, fake_docker):
     assert client.get("/u/").status_code == 303
 
 
-def test_user_session_cannot_access_admin(client, fake_docker):
+def test_user_session_redirected_to_own_dashboard(client, fake_docker):
     _make_user_with_web_access(client)
     user_login(client)
     assert client.get("/").status_code == 303
-    assert client.get("/").headers["location"] == "/login"
+    assert client.get("/").headers["location"] == "/u/"
 
 
 def test_no_web_password_no_login(client):

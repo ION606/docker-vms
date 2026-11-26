@@ -54,6 +54,10 @@ Repeat with a different `NAME`, `PORT`, and public key for each friend.
 
 ## User dashboard (self-service)
 
+The panel root (`/`) serves a small home page linking to the user login (`/u/login`)
+and the admin login (`/login`); a logged-in user is forwarded straight to their
+dashboard, an admin to theirs.
+
 Friends can log into the panel themselves at `/u/login` (separate from the
 admin login at `/login`) with a **web password** the admin sets on their user
 page. The user dashboard lets them:

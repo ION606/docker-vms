@@ -5,10 +5,11 @@ from conftest import ADMIN_PASSWORD, authed_csrf, extract_csrf, login
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx friend@laptop"
 
 
-def test_login_required(client):
+def test_home_page_shown_when_logged_out(client):
     resp = client.get("/")
-    assert resp.status_code == 303
-    assert resp.headers["location"] == "/login"
+    assert resp.status_code == 200
+    assert 'href="/login"' in resp.text
+    assert 'href="/u/login"' in resp.text
 
 
 def test_login_wrong_password(client):
@@ -16,7 +17,8 @@ def test_login_wrong_password(client):
     resp = client.post("/login", data={"password": "nope", "csrf": token})
     assert resp.status_code == 303
     assert resp.headers["location"] == "/login"
-    assert client.get("/").status_code == 303  # still unauthenticated
+    assert client.get("/").status_code == 200  # still unauthenticated: home page
+    assert 'href="/login"' in client.get("/").text
 
 
 def test_login_and_logout(client):
@@ -25,7 +27,7 @@ def test_login_and_logout(client):
     token = authed_csrf(client)
     resp = client.post("/logout", data={"csrf": token})
     assert resp.status_code == 303
-    assert client.get("/").status_code == 303
+    assert client.get("/").status_code == 200  # back on the logged-out home page
 
 
 def test_csrf_required(client):
@@ -189,5 +191,10 @@ def test_all_routes_require_auth(client):
     for path in ["/", "/users/alice", "/instances/alice", "/instances/alice/logs",
                  "/instances/alice/backup", "/partials/instances"]:
         resp = client.get(path)
-        assert resp.status_code == 303, path
-        assert resp.headers["location"] == "/login", path
+        if path == "/":
+            # the home page is public and links to both logins
+            assert resp.status_code == 200, path
+            assert 'href="/u/login"' in resp.text
+        else:
+            assert resp.status_code == 303, path
+            assert resp.headers["location"] == "/login", path
