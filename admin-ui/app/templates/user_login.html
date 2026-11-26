@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}User login · dvps{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>User login</h1>
+  <form method="post" action="/u/login">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>
+      Username
+      <input name="name" autocomplete="username" autofocus required>
+    </label>
+    <label>
+      Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="primary">Log in</button>
+  </form>
+</div>
+{% endblock %}

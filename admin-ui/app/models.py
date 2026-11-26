@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class User:
+    id: int
+    name: str
+    public_key: str  # legacy column; the keys table is the source of truth
+    password_hash: str
+    notes: str
+    created_at: str
+    email: str = ""
+    web_password_hash: str = ""
+
+
+@dataclass
+class Key:
+    id: int
+    user_id: int
+    name: str
+    public_key: str
+    created_at: str
+
+
+@dataclass
+class Request:
+    id: int
+    user_id: int
+    instance_name: str
+    kind: str  # memory | cpu | storage | new_vm
+    details: str
+    status: str  # pending | done | denied
+    admin_note: str
+    created_at: str
+    handled_at: str
+
+
+@dataclass
+class InstanceRecord:
+    id: int
+    name: str
+    user_id: int
+    port: int
+    memory: str
+    cpus: float
+    created_at: str
+    storage: str = ""

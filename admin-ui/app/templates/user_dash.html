@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}My account · dvps{% endblock %}
+{% block content %}
+<h1>Hi, {{ user.name }}</h1>
+
+<section class="card">
+  <h2>Profile</h2>
+  <form method="post" action="/u/email" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Email <input name="email" type="email" value="{{ user.email }}"
+      placeholder="you@example.com"></label>
+    <button type="submit">Save email</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Web password</h2>
+  <form method="post" action="/u/password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>New web password (min 8 chars)
+      <input name="password" type="password" autocomplete="new-password" required></label>
+    <label>Confirm
+      <input name="confirm" type="password" autocomplete="new-password" required></label>
+    <button type="submit">Change web password</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>SSH password</h2>
+  <p>Status: {% if user.password_hash %}<strong>set</strong>
+    {% else %}<span class="muted">not set (key-only login)</span>{% endif %}</p>
+  <form method="post" action="/u/ssh-password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>New SSH password (min 8 chars)
+      <input name="password" type="password" autocomplete="new-password" required></label>
+    <button type="submit">Set SSH password</button>
+  </form>
+  {% if user.password_hash %}
+  <form method="post" action="/u/ssh-password/clear" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit">Remove SSH password (key-only)</button>
+  </form>
+  {% endif %}
+  <p class="muted">Applied to your VM immediately. Via the SSH router, a password
+    takes precedence — your keys keep working on the direct port.</p>
+</section>
+
+<section class="card">
+  <h2>SSH keys</h2>
+  {% include "partials/_keys.html" %}
+</section>
+
+<section class="card">
+  <h2>My VM</h2>
+  {% if record %}
+    {% if container %}
+      <table class="kv">
+        <tr><th>Status</th><td><span class="badge status-{{ container.status }}">{{ container.status }}</span></td></tr>
+        <tr><th>SSH</th><td class="mono">{{ ssh_hint }}</td></tr>
+        <tr><th>Limits</th><td>{{ record.memory }} / {{ record.cpus }} cpus</td></tr>
+      </table>
+    {% else %}
+      <p><span class="badge status-missing">container missing</span> — ask the admin to check it.</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">No VM yet. Request one below.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Requests</h2>
+  <div class="btnrow">
+    {% if record %}
+    <form method="post" action="/u/requests" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="memory">
+      <input type="hidden" name="instance" value="{{ record.name }}">
+      <button type="submit">Request more memory</button>
+    </form>
+    <form method="post" action="/u/requests" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="cpu">
+      <input type="hidden" name="instance" value="{{ record.name }}">
+      <button type="submit">Request more CPUs</button>
+    </form>
+    <form method="post" action="/u/requests" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="storage">
+      <input type="hidden" name="instance" value="{{ record.name }}">
+      <button type="submit">Request more storage</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/u/requests" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="new_vm">
+      <button type="submit">Request a new VM</button>
+    </form>
+  </div>
+
+  {% if requests %}
+  <h3>Your requests</h3>
+  <table>
+    <thead><tr><th>Type</th><th>VM</th><th>Status</th><th>Note</th><th>When</th><th></th></tr></thead>
+    <tbody>
+      {% for r in requests %}
+      <tr>
+        <td>{{ r.kind.replace('_', ' ') }}</td>
+        <td>{{ r.instance_name or "—" }}</td>
+        <td><span class="badge status-{{ 'running' if r.status == 'done' else ('exited' if r.status == 'denied' else 'created') }}">{{ r.status }}</span></td>
+        <td>{{ r.admin_note or "—" }}</td>
+        <td>{{ r.created_at[:10] }}</td>
+        <td>
+          {% if r.status == "pending" %}
+          <form method="post" action="/u/requests/{{ r.id }}/cancel" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="linklike">cancel</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

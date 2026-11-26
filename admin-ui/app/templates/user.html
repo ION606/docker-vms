@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ user.name }} · dvps Admin{% endblock %}
+{% block content %}
+<h1>User: {{ user.name }}</h1>
+<p class="muted">Created {{ user.created_at }}</p>
+
+<section class="card">
+  <h2>Profile</h2>
+  <form method="post" action="/users/{{ user.name }}/update" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Email <input name="email" type="email" value="{{ user.email }}"
+      placeholder="friend@example.com"></label>
+    <label>Notes <input name="notes" value="{{ user.notes }}"></label>
+    <button type="submit" class="primary">Save</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Web access (user dashboard)</h2>
+  <p>Status: {% if user.web_password_hash %}<strong>enabled</strong>
+    {% else %}<span class="muted">disabled</span>{% endif %}</p>
+  <form method="post" action="/users/{{ user.name }}/set-web-password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>{{ "Reset" if user.web_password_hash else "Set" }} web password (min 8 chars)
+      <input name="password" type="password" autocomplete="new-password" required></label>
+    <button type="submit">{{ "Reset" if user.web_password_hash else "Enable web access" }}</button>
+  </form>
+  {% if user.web_password_hash %}
+  <form method="post" action="/users/{{ user.name }}/clear-web-password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit">Disable web access</button>
+  </form>
+  {% endif %}
+  <p class="muted">Users log in at /u/login to manage their own email, passwords,
+    keys, and resource requests.</p>
+</section>
+
+<section class="card">
+  <h2>SSH keys</h2>
+  {% set base_url = "/users/" + user.name %}
+  {% include "partials/_keys.html" %}
+</section>
+
+<section class="card">
+  <h2>SSH password</h2>
+  <p>Status: {% if user.password_hash %}<strong>enabled</strong>
+    {% else %}<span class="muted">disabled (key-only login)</span>{% endif %}</p>
+  <form method="post" action="/users/{{ user.name }}/set-password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>New password (min 8 chars)
+      <input name="password" type="password" autocomplete="new-password" required></label>
+    <button type="submit" class="primary">Set password</button>
+  </form>
+  {% if user.password_hash %}
+  <form method="post" action="/users/{{ user.name }}/clear-password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit">Remove password (key-only)</button>
+  </form>
+  {% endif %}
+  <p class="muted">Applied to the running instance immediately (sshd reloads, which may
+    briefly drop open SSH sessions) and stored as a hash so it survives instance recreation.</p>
+  {% if router_enabled and user.password_hash and keys %}
+  <p class="muted"><strong>Router note:</strong> sshpiper offers one auth method per
+    user, so this user logs in through the router with their <strong>password</strong>;
+    their keys keep working on the instance's direct port.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Instance</h2>
+  {% if record %}
+    <p>
+      Instance <a href="/instances/{{ record.name }}">{{ record.name }}</a>
+      {% if container %}
+        — <span class="badge status-{{ container.status }}">{{ container.status }}</span>,
+        port {{ container.port or "—" }}
+      {% else %}
+        — <span class="badge status-missing">container missing</span>
+      {% endif %}
+    </p>
+    {% if stats %}
+    <p class="muted">
+      CPU {{ stats.cpu_percent if stats.cpu_percent is not none else "—" }}% ·
+      memory {{ stats.mem_usage|bytes }} / {{ stats.mem_limit|bytes }}
+      {% if stats.pids is not none %} · {{ stats.pids }} pids{% endif %}
+    </p>
+    {% endif %}
+  {% else %}
+    <p class="muted">No instance for this user yet — create one from the dashboard.</p>
+  {% endif %}
+</section>
+
+{% if user_requests %}
+<section class="card">
+  <h2>Requests</h2>
+  <table>
+    <thead><tr><th>Type</th><th>VM</th><th>Status</th><th>Note</th><th>When</th></tr></thead>
+    <tbody>
+      {% for r in user_requests %}
+      <tr>
+        <td>{{ r.kind.replace('_', ' ') }}</td>
+        <td>{{ r.instance_name or "—" }}</td>
+        <td>{{ r.status }}</td>
+        <td>{{ r.admin_note or "—" }}</td>
+        <td>{{ r.created_at[:10] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card danger">
+  <h2>Delete user</h2>
+  <form method="post" action="/users/{{ user.name }}/delete" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if record %}
+    <fieldset>
+      <legend>What should happen to instance '{{ record.name }}'?</legend>
+      <label><input type="radio" name="instance_action" value="keep" checked>
+        Keep it running (loses the user link; container keeps its key)</label>
+      <label><input type="radio" name="instance_action" value="stop">
+        Stop it (container and volume kept)</label>
+      <label><input type="radio" name="instance_action" value="remove">
+        Remove the container</label>
+      <label><input type="checkbox" name="delete_volume">
+        Also delete the /root volume (irreversible without a backup)</label>
+    </fieldset>
+    {% else %}
+      <p class="muted">This user has no instance.</p>
+    {% endif %}
+    <button type="submit" class="danger-btn">Delete user</button>
+  </form>
+</section>
+{% endblock %}

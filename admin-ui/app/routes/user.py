@@ -1,0 +1,289 @@
+"""User-facing self-service routes, mounted under /u/."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from fastapi import APIRouter, Depends, Request
+
+from .. import db, docker_ops, sync
+from ..auth import (
+    check_csrf,
+    current_user_id,
+    flash,
+    hash_password,
+    require_user,
+    verify_password,
+)
+from ..docker_ops import ValidationError
+from ..passwords import sha512_crypt
+from ..web import get_db, get_docker, redirect, render
+
+router = APIRouter(prefix="/u")
+
+REQUEST_KINDS = {"memory", "cpu", "storage", "new_vm"}
+
+
+def _get_user(request: Request, conn: sqlite3.Connection):
+    uid = require_user(request)
+    user = db.get_user(conn, uid)
+    if user is None:
+        request.session.pop("user_id", None)
+        return None, redirect("/u/login")
+    return user, None
+
+
+@router.get("/login")
+def login_page(request: Request):
+    if current_user_id(request) is not None:
+        return redirect("/u/")
+    return render(request, "user_login.html")
+
+
+@router.post("/login")
+async def login(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    name = str(form.get("name", "")).strip()
+    password = str(form.get("password", ""))
+    user = db.get_user_by_name(conn, name)
+    if user is not None and user.web_password_hash and verify_password(
+        password, user.web_password_hash
+    ):
+        request.session.clear()
+        request.session["user_id"] = user.id
+        return redirect("/u/")
+    flash(request, "Invalid username or password.", "error")
+    return redirect("/u/login")
+
+
+@router.post("/logout")
+async def logout(request: Request):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    request.session.pop("user_id", None)
+    return redirect("/u/login")
+
+
+@router.get("/")
+def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    record = db.get_instance_for_user(conn, user.id)
+    keys = db.list_keys(conn, user.id)
+    requests = db.list_requests_for_user(conn, user.id)
+    container = None
+    if record is not None:
+        try:
+            client = get_docker(request)
+            infos = {
+                c.name: c
+                for c in docker_ops.list_containers(client, request.app.state.settings.image)
+            }
+            container = infos.get(record.name)
+        except Exception:
+            container = None
+    settings = request.app.state.settings
+    ssh_hint = None
+    if record is not None:
+        if settings.router_enabled and settings.router_host:
+            from .. import router as ssh_router
+
+            ssh_hint = ssh_router.ssh_hint(
+                settings.router_host, settings.router_port, record.name
+            )
+        else:
+            ssh_hint = f"ssh -p {record.port} root@<this-server>"
+    return render(
+        request,
+        "user_dash.html",
+        user=user,
+        record=record,
+        container=container,
+        keys=keys,
+        requests=requests,
+        ssh_hint=ssh_hint,
+        base_url="/u",
+    )
+
+
+@router.post("/email")
+async def update_email(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    email = str(form.get("email", "")).strip()
+    db.update_user(conn, user.id, email=email)
+    flash(request, "Email updated.", "success")
+    return redirect("/u/")
+
+
+@router.post("/password")
+async def change_web_password(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    new = str(form.get("password", ""))
+    confirm = str(form.get("confirm", ""))
+    if len(new) < 8:
+        flash(request, "Password must be at least 8 characters.", "error")
+    elif new != confirm:
+        flash(request, "Passwords do not match.", "error")
+    else:
+        db.set_user_web_password(conn, user.id, hash_password(new))
+        flash(request, "Web password updated.", "success")
+    return redirect("/u/")
+
+
+@router.post("/ssh-password")
+async def set_ssh_password(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    password = str(form.get("password", ""))
+    if len(password) < 8:
+        flash(request, "Password must be at least 8 characters.", "error")
+        return redirect("/u/")
+    try:
+        pw_hash = sha512_crypt(password)
+        db.set_user_password(conn, user.id, pw_hash)
+        record = db.get_instance_for_user(conn, user.id)
+        if record is not None:
+            client = get_docker(request)
+            docker_ops.set_instance_password(client, record.name, pw_hash)
+            sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
+        flash(
+            request,
+            "SSH password set. Note: via the SSH router, password login now takes "
+            "precedence; your keys keep working on the direct port.",
+            "success",
+        )
+    except Exception as exc:
+        flash(request, f"Could not set SSH password: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/ssh-password/clear")
+async def clear_ssh_password(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    if db.key_count(conn, user.id) == 0:
+        flash(
+            request,
+            "Add an SSH key before removing your password, or you'll be locked out.",
+            "error",
+        )
+        return redirect("/u/")
+    try:
+        db.set_user_password(conn, user.id, "")
+        record = db.get_instance_for_user(conn, user.id)
+        if record is not None:
+            client = get_docker(request)
+            docker_ops.set_instance_password(client, record.name, "!")
+            sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
+        flash(request, "SSH password removed (key-only login).", "success")
+    except Exception as exc:
+        flash(request, f"Could not remove password: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/keys/add")
+async def add_key(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    try:
+        public_key = docker_ops.validate_public_key(str(form.get("public_key", "")))
+        name = str(form.get("name", "")).strip()[:64]
+        db.add_key(conn, user.id, name, public_key)
+        client = get_docker(request)
+        sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
+        flash(request, "Key added and synced to your VM.", "success")
+    except Exception as exc:
+        flash(request, f"Could not add key: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/keys/{key_id}/remove")
+async def remove_key(
+    request: Request, key_id: int, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    if db.key_count(conn, user.id) <= 1 and not user.password_hash:
+        flash(
+            request,
+            "You can't remove your last key while you have no SSH password — "
+            "you'd be locked out.",
+            "error",
+        )
+        return redirect("/u/")
+    try:
+        db.remove_key(conn, key_id, user.id)
+        client = get_docker(request)
+        sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
+        flash(request, "Key removed and synced to your VM.", "success")
+    except Exception as exc:
+        flash(request, f"Could not remove key: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/requests")
+async def create_request(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    kind = str(form.get("kind", ""))
+    instance_name = str(form.get("instance", ""))
+    details = str(form.get("details", "")).strip()[:500]
+    if kind not in REQUEST_KINDS:
+        flash(request, "Unknown request type.", "error")
+        return redirect("/u/")
+    record = db.get_instance_for_user(conn, user.id)
+    if kind == "new_vm":
+        instance_name = ""
+    elif record is None or instance_name != record.name:
+        flash(request, "That instance doesn't belong to you.", "error")
+        return redirect("/u/")
+    db.create_request(conn, user.id, kind, instance_name, details)
+    flash(request, "Request sent to the admin.", "success")
+    return redirect("/u/")
+
+
+@router.post("/requests/{request_id}/cancel")
+async def cancel_request(
+    request: Request, request_id: int, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    db.cancel_request(conn, request_id, user.id)
+    flash(request, "Request cancelled.", "success")
+    return redirect("/u/")

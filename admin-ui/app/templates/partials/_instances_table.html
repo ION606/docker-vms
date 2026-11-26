@@ -1,0 +1,32 @@
+{% if instances %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th><th>Owner</th><th>Status</th><th>SSH port</th>
+      <th>Limits</th><th>Restart</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in instances %}
+    {% set c = item.container %}
+    <tr>
+      <td><a href="/instances/{{ c.name }}">{{ c.name }}</a></td>
+      <td>
+        {% if c.owner %}
+          <a href="/users/{{ c.owner }}">{{ c.owner }}</a>
+        {% else %}
+          <span class="muted">unmanaged</span>
+        {% endif %}
+      </td>
+      <td><span class="badge status-{{ c.status }}">{{ c.status }}</span></td>
+      <td>{{ c.port or "—" }}</td>
+      <td>{{ c.memory }} / {{ c.cpus or "—" }} cpu</td>
+      <td>{{ c.restart_policy }}</td>
+      <td><a href="/instances/{{ c.name }}">manage</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No dvps containers found.</p>
+{% endif %}

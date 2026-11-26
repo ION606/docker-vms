@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+
+{% if docker_error %}
+  <div class="flash flash-error">Docker unavailable: {{ docker_error }}</div>
+{% endif %}
+
+{% if pending_requests %}
+<section class="card">
+  <h2>Pending requests ({{ pending_requests|length }})</h2>
+  <table>
+    <thead><tr><th>User</th><th>VM</th><th>Type</th><th>Details</th><th>When</th><th></th></tr></thead>
+    <tbody>
+      {% for item in pending_requests %}
+      {% set r = item.request %}
+      <tr>
+        <td><a href="/users/{{ item.user.name if item.user else '?' }}">{{ item.user.name if item.user else "?" }}</a></td>
+        <td>{{ r.instance_name or "—" }}</td>
+        <td>{{ r.kind.replace('_', ' ') }}</td>
+        <td>{{ r.details or "—" }}</td>
+        <td>{{ r.created_at[:10] }}</td>
+        <td>
+          <form method="post" action="/requests/{{ r.id }}/done" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit">Done</button>
+          </form>
+          <form method="post" action="/requests/{{ r.id }}/deny" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="danger-btn">Deny</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Instances</h2>
+  <div hx-get="/partials/instances" hx-trigger="every 5s" hx-swap="innerHTML">
+    {% include "partials/_instances_table.html" %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Users</h2>
+  {% if users %}
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Email</th><th>Keys</th><th>Notes</th><th>Created</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td><a href="/users/{{ u.name }}">{{ u.name }}</a></td>
+        <td>{{ u.email or "—" }}</td>
+        <td>{{ key_counts.get(u.id, 0) }}</td>
+        <td>{{ u.notes or "—" }}</td>
+        <td>{{ u.created_at[:10] }}</td>
+        <td><a href="/users/{{ u.name }}">manage</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No users yet.</p>
+  {% endif %}
+
+  <h3>Add user</h3>
+  <form method="post" action="/users/create" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Name <input name="name" pattern="[a-z0-9][a-z0-9-]{0,30}" required></label>
+    <label>SSH public key <span class="muted">(optional)</span>
+      <textarea name="public_key" rows="2"
+      placeholder="ssh-ed25519 AAAA... friend@laptop"></textarea></label>
+    <label>Password <span class="muted">(optional, for password SSH; min 8 chars)</span>
+      <input name="password" type="password" autocomplete="new-password"></label>
+    <p class="muted">Provide a key, a password, or both.</p>
+    <label>Email <span class="muted">(optional)</span>
+      <input name="email" type="email" placeholder="friend@example.com"></label>
+    <label>Notes <input name="notes" placeholder="optional"></label>
+    <button type="submit" class="primary">Create user</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Create instance</h2>
+  {% if users_without_instance %}
+  <form method="post" action="/instances/create" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>User
+      <select name="user_id" required>
+        {% for u in users_without_instance %}
+        <option value="{{ u.id }}">{{ u.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Port <input name="port" type="number"
+      placeholder="auto ({{ port_range[0] }}-{{ port_range[1] }})"
+      min="{{ port_range[0] }}" max="{{ port_range[1] }}"></label>
+    <label>Memory <input name="memory" placeholder="1g"></label>
+    <label>CPUs <input name="cpus" type="number" step="0.5" min="0.5" max="64" placeholder="2"></label>
+    <label>Storage <input name="storage" placeholder="5g (quota)"></label>
+    <button type="submit" class="primary">Create instance</button>
+  </form>
+  {% else %}
+  <p class="muted">Every user already has an instance (or no users exist).</p>
+  {% endif %}
+</section>
+{% endblock %}

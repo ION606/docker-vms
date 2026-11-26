@@ -1,0 +1,16 @@
+[Unit]
+Description=dvps admin UI
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/dvps-admin
+EnvironmentFile=/etc/dvps-admin.env
+ExecStart=/opt/dvps-admin/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

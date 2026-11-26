@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · dvps Admin{% endblock %}
+{% block content %}
+<h1>Instance: {{ name }}</h1>
+
+{% if error %}
+  <div class="flash flash-error">{{ error }}</div>
+{% endif %}
+
+{% if container %}
+<section class="card">
+  <h2>Status</h2>
+  <table class="kv">
+    <tr><th>Status</th><td><span class="badge status-{{ container.status }}">{{ container.status }}</span></td></tr>
+    <tr><th>SSH</th><td class="mono">
+      {% if ssh_hint %}{{ ssh_hint }}
+      {% else %}ssh -p {{ container.port or "?" }} root@&lt;this-server&gt;{% endif %}
+    </td></tr>
+    <tr><th>Owner</th>
+      <td>
+        {% if owner %}<a href="/users/{{ owner.name }}">{{ owner.name }}</a>
+        {% elif container.owner %}{{ container.owner }}
+        {% else %}<span class="muted">unmanaged</span>{% endif %}
+      </td></tr>
+    <tr><th>Limits</th><td>{{ container.memory }} / {{ container.cpus or "—" }} cpus · restart: {{ container.restart_policy }}</td></tr>
+    <tr><th>Volume</th><td class="mono">{{ container.volume or "—" }}</td></tr>
+    {% if stats %}
+    <tr><th>Usage</th><td>
+      CPU {{ stats.cpu_percent if stats.cpu_percent is not none else "—" }}% ·
+      mem {{ stats.mem_usage|bytes }} / {{ stats.mem_limit|bytes }}
+      {% if stats.pids is not none %} · {{ stats.pids }} pids{% endif %}
+    </td></tr>
+    {% endif %}
+  </table>
+
+  <div class="btnrow">
+    <form method="post" action="/instances/{{ name }}/start" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Start</button>
+    </form>
+    <form method="post" action="/instances/{{ name }}/stop" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Stop (30s)</button>
+    </form>
+    <form method="post" action="/instances/{{ name }}/restart" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Restart</button>
+    </form>
+    <form method="post" action="/instances/{{ name }}/restart-policy" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if container.restart_policy == "unless-stopped" %}
+        <button type="submit">Disable auto-start</button>
+      {% else %}
+        <input type="hidden" name="enabled" value="on">
+        <button type="submit">Enable auto-start</button>
+      {% endif %}
+    </form>
+    <a class="button" href="/instances/{{ name }}/backup">Download /root backup</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Limits</h2>
+  <form method="post" action="/instances/{{ name }}/limits" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Memory <input name="memory" value="{{ record.memory if record else container.memory }}" required></label>
+    <label>CPUs <input name="cpus" type="number" step="0.5" min="0.5" max="64"
+      value="{{ record.cpus if record else container.cpus or 2 }}" required></label>
+    <button type="submit">Apply limits</button>
+  </form>
+  <p class="muted">Some runtime properties only apply after a recreate; test before relying on them.</p>
+</section>
+
+{% if record and record.storage %}
+<section class="card">
+  <h2>Storage quota</h2>
+  {% if storage_usage %}
+  <p>
+    {{ storage_usage.used|bytes }} used of {{ storage_usage.total|bytes }}
+    ({{ (storage_usage.used * 100 / storage_usage.total)|round(0)|int }}%)
+  </p>
+  {% else %}
+  <p class="muted">Quota filesystem is not mounted.</p>
+  {% endif %}
+  <form method="post" action="/instances/{{ name }}/storage" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>New size <input name="size" value="{{ record.storage }}" required></label>
+    <button type="submit">Resize storage</button>
+  </form>
+  <p class="muted">Growing is online. Shrinking stops the container briefly
+    (filesystem check + resize + restart).</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Logs</h2>
+  <div hx-get="/instances/{{ name }}/logs" hx-trigger="load, every 10s" hx-swap="innerHTML">
+    {% include "partials/_logs.html" %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card danger">
+  <h2>Remove instance</h2>
+  <form method="post" action="/instances/{{ name }}/remove" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Type <span class="mono">{{ name }}</span> to confirm
+      <input name="confirm" required autocomplete="off"></label>
+    <label><input type="checkbox" name="delete_volume">
+      Also delete the /root volume (irreversible without a backup)</label>
+    <button type="submit" class="danger-btn">Remove instance</button>
+  </form>
+</section>
+{% endblock %}

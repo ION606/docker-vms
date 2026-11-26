@@ -1,0 +1,35 @@
+[Unit]
+Description=dvps SSH router (sshpiperd)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+# NOTE: --user root is required: the image defaults to UID 1000, but the
+# panel writes route files as root with mode 0400 and the hostkey dir is
+# root-owned — UID 1000 can neither read routes nor write the host key.
+# The :z / :Z volume suffixes are likewise REQUIRED on SELinux hosts
+# (Fedora). Do not remove either.
+# If a reverse proxy (e.g. Zoraxy stream proxy) forwards to this router,
+# set its Tailscale IP so real client IPs pass through via PROXY protocol.
+# Do NOT edit the value in this file — update.sh overwrites it. Use a
+# drop-in instead:  systemctl edit dvps-router
+#   [Service]
+#   Environment=ALLOWED_PROXY_ADDRESSES=100.64.1.2
+Environment=ALLOWED_PROXY_ADDRESSES=
+ExecStartPre=-/usr/bin/docker rm -f dvps-router
+ExecStart=/usr/bin/sh -c 'exec /usr/bin/docker run --rm --user root --name dvps-router \
+  --network host \
+  --volume /var/lib/dvps-admin/router:/var/sshpiper:ro,z \
+  --volume /var/lib/dvps-admin/router-hostkey:/etc/ssh:Z \
+  farmer1992/sshpiperd:latest \
+  --port 2222 \
+  --drop-hostkeys-message \
+  ${ALLOWED_PROXY_ADDRESSES:+--allowed-proxy-addresses "$ALLOWED_PROXY_ADDRESSES"} \
+  /sshpiperd/plugins/workingdir --root /var/sshpiper'
+ExecStop=/usr/bin/docker stop dvps-router
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
