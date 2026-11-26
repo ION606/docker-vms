@@ -172,17 +172,17 @@ async def set_user_password(
         if not password_hash:
             raise docker_ops.ValidationError("Password field was empty.")
         db.set_user_password(conn, user.id, password_hash)
-        record = db.get_instance_for_user(conn, user.id)
+        records = db.list_instances_for_user(conn, user.id)
         applied = False
-        if record is not None:
+        if records:
             client = get_docker(request)
-            docker_ops.set_instance_password(client, record.name, password_hash)
+            sync.set_password_on_instances(client, records, password_hash)
             sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
             applied = True
         flash(
             request,
             f"Password set for '{name}'"
-            + (" and applied to the running instance." if applied
+            + (" and applied to their running instances." if applied
                else ". It will apply when their instance is created."),
             "success",
         )
@@ -208,10 +208,10 @@ async def clear_user_password(
                 "would be locked out. Add a public key first."
             )
         db.set_user_password(conn, user.id, "")
-        record = db.get_instance_for_user(conn, user.id)
-        if record is not None:
+        records = db.list_instances_for_user(conn, user.id)
+        if records:
             client = get_docker(request)
-            docker_ops.set_instance_password(client, record.name, "!")
+            sync.set_password_on_instances(client, records, "!")
             sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
         flash(request, f"Password removed for '{name}' (key-only login).", "success")
     except Exception as exc:
@@ -265,25 +265,29 @@ async def delete_user(
         return redirect("/")
     action = str(form.get("instance_action", "keep"))
     delete_volume = form.get("delete_volume") == "on"
-    record = db.get_instance_for_user(conn, user.id)
+    records = db.list_instances_for_user(conn, user.id)
     try:
-        if record is not None and action in {"stop", "remove"}:
+        if action in {"stop", "remove"}:
             client = get_docker(request)
-            if action == "stop":
-                docker_ops.stop_instance(client, record.name)
-            else:
-                docker_ops.remove_instance(client, record.name, delete_volume)
-                if record.storage and delete_volume:
-                    storage.remove(
-                        record.name,
-                        base=request.app.state.settings.storage_dir,
-                        runner=_storage_runner(request),
-                    )
-                db.delete_instance_record(conn, record.name)
-                if request.app.state.settings.router_enabled:
-                    ssh_router.remove_route(
-                        request.app.state.settings.router_dir, record.name
-                    )
+            for record in records:
+                if action == "stop":
+                    try:
+                        docker_ops.stop_instance(client, record.name)
+                    except Exception:
+                        continue  # container already gone
+                else:
+                    docker_ops.remove_instance(client, record.name, delete_volume)
+                    if record.storage and delete_volume:
+                        storage.remove(
+                            record.name,
+                            base=request.app.state.settings.storage_dir,
+                            runner=_storage_runner(request),
+                        )
+                    db.delete_instance_record(conn, record.name)
+                    if request.app.state.settings.router_enabled:
+                        ssh_router.remove_route(
+                            request.app.state.settings.router_dir, record.name
+                        )
         db.delete_user(conn, user.id)
         flash(request, f"User '{name}' deleted (instance action: {action}).", "success")
     except Exception as exc:
@@ -302,8 +306,22 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
         user = db.get_user(conn, user_id)
         if user is None:
             raise docker_ops.ValidationError("Pick a valid user.")
-        if db.get_instance_for_user(conn, user.id) is not None:
-            raise docker_ops.ValidationError(f"User '{user.name}' already has an instance.")
+        label = str(form.get("label", "")).strip().lower()
+        if label:
+            name = docker_ops.validate_name(f"{user.name}-{label}")
+            if db.get_instance_record_by_name(conn, name) is not None:
+                raise docker_ops.ValidationError(f"Instance '{name}' already exists.")
+            if db.get_user_by_name(conn, name) is not None:
+                raise docker_ops.ValidationError(
+                    f"'{name}' is a user's login name — pick a different label."
+                )
+        else:
+            name = user.name
+            if db.get_instance_record_by_name(conn, name) is not None:
+                raise docker_ops.ValidationError(
+                    f"'{user.name}' already has an instance named '{name}' — "
+                    "give the new one a label."
+                )
         memory = docker_ops.validate_memory(str(form.get("memory") or settings.memory))
         try:
             cpus = float(str(form.get("cpus") or settings.cpus))
@@ -313,6 +331,12 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             raise docker_ops.ValidationError("CPU count must be between 0 and 64.")
 
         client = get_docker(request)
+        try:
+            docker_ops.get_container(client, name)
+        except Exception:
+            pass
+        else:
+            raise docker_ops.ValidationError(f"A container named '{name}' already exists.")
         port_raw = str(form.get("port", "")).strip()
         db_ports = {r.port for r in db.list_instance_records(conn)}
         if port_raw:
@@ -339,9 +363,9 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             storage_size = storage.parse_size(
                 str(form.get("storage", "")).strip() or settings.storage_default
             )
-            storage.create(user.name, storage_size, base=settings.storage_dir, runner=runner)
+            storage.create(name, storage_size, base=settings.storage_dir, runner=runner)
         root_bind = (
-            str(storage.mount_path(user.name, settings.storage_dir)) if storage_size else ""
+            str(storage.mount_path(name, settings.storage_dir)) if storage_size else ""
         )
 
         cpuset = ""
@@ -354,7 +378,7 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             docker_ops.create_instance(
                 client,
                 image=settings.image,
-                name=user.name,
+                name=name,
                 port=port,
                 public_key=authorized,
                 password_hash=user.password_hash,
@@ -371,24 +395,24 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             )
         except Exception:
             if storage_size:
-                storage.remove(user.name, base=settings.storage_dir, runner=runner)
+                storage.remove(name, base=settings.storage_dir, runner=runner)
             raise
-        db.create_instance_record(conn, user.name, user.id, port, memory, cpus, storage_size, cpuset)
+        db.create_instance_record(conn, name, user.id, port, memory, cpus, storage_size, cpuset)
 
         hint = f"ssh -p {port} root@<this-server>"
         if settings.router_enabled:
             route_keys = [] if user.password_hash else keys
-            ssh_router.write_route(settings.router_dir, user.name, port, route_keys)
+            ssh_router.write_route(settings.router_dir, name, port, route_keys)
             if settings.router_host:
                 hint = ssh_router.ssh_hint(
-                    settings.router_host, settings.router_port, user.name
+                    settings.router_host, settings.router_port, name
                 )
         flash(
             request,
-            f"Instance '{user.name}' created on port {port}. Connect with: {hint}",
+            f"Instance '{name}' created on port {port}. Connect with: {hint}",
             "success",
         )
-        return redirect(f"/instances/{user.name}")
+        return redirect(f"/instances/{name}")
     except ValueError as exc:
         flash(request, f"Invalid input: {exc}", "error")
     except Exception as exc:

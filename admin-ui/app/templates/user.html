@@ -67,24 +67,26 @@
 </section>
 
 <section class="card">
-  <h2>Instance</h2>
-  {% if record %}
+  <h2>Instances</h2>
+  {% if instances %}
+    {% for inst in instances %}
     <p>
-      Instance <a href="/instances/{{ record.name }}">{{ record.name }}</a>
-      {% if container %}
-        — <span class="badge status-{{ container.status }}">{{ container.status }}</span>,
-        port {{ container.port or "—" }}
+      Instance <a href="/instances/{{ inst.record.name }}">{{ inst.record.name }}</a>
+      {% if inst.container %}
+        — <span class="badge status-{{ inst.container.status }}">{{ inst.container.status }}</span>,
+        port {{ inst.container.port or "—" }}
       {% else %}
         — <span class="badge status-missing">container missing</span>
       {% endif %}
     </p>
-    {% if stats %}
+    {% if inst.stats %}
     <p class="muted">
-      CPU {{ stats.cpu_percent if stats.cpu_percent is not none else "—" }}% ·
-      memory {{ stats.mem_usage|bytes }} / {{ stats.mem_limit|bytes }}
-      {% if stats.pids is not none %} · {{ stats.pids }} pids{% endif %}
+      CPU {{ inst.stats.cpu_percent if inst.stats.cpu_percent is not none else "—" }}% ·
+      memory {{ inst.stats.mem_usage|bytes }} / {{ inst.stats.mem_limit|bytes }}
+      {% if inst.stats.pids is not none %} · {{ inst.stats.pids }} pids{% endif %}
     </p>
     {% endif %}
+    {% endfor %}
   {% else %}
     <p class="muted">No instance for this user yet — create one from the dashboard.</p>
   {% endif %}
@@ -114,17 +116,18 @@
   <h2>Delete user</h2>
   <form method="post" action="/users/{{ user.name }}/delete" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    {% if record %}
+    {% if instances %}
     <fieldset>
-      <legend>What should happen to instance '{{ record.name }}'?</legend>
+      <legend>What should happen to this user's
+        {{ instances|length }} instance{{ "s" if instances|length != 1 }}?</legend>
       <label><input type="radio" name="instance_action" value="keep" checked>
-        Keep it running (loses the user link; container keeps its key)</label>
+        Keep them running (loses the user link; containers keep their keys)</label>
       <label><input type="radio" name="instance_action" value="stop">
-        Stop it (container and volume kept)</label>
+        Stop them (containers and volumes kept)</label>
       <label><input type="radio" name="instance_action" value="remove">
-        Remove the container</label>
+        Remove the containers</label>
       <label><input type="checkbox" name="delete_volume">
-        Also delete the /root volume (irreversible without a backup)</label>
+        Also delete the /root volumes (irreversible without a backup)</label>
     </fieldset>
     {% else %}
       <p class="muted">This user has no instance.</p>

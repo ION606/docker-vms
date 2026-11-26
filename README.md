@@ -5,8 +5,12 @@
 - Kata and SELinux are configured and verified.
 - Friends receive SSH access only.
 - Admins create, start, stop, and remove instances.
+- A user may own **multiple instances**. The first is named after the user
+  (`alice`); each additional one is named `<user>-<label>` (`alice-web`).
 - Each instance has one private SSH public key and one persistent `/root` volume.
 - Instance names use lowercase letters, numbers, and hyphens only.
+- SSH keys and the SSH password are per **user**: they apply to every
+  instance the user owns.
 - `SSH_PUBLIC_KEY` contains a **public** key. Never collect private keys.
 - Password SSH is optional; see [Password login](#password-login). Prefer keys.
 
@@ -64,13 +68,14 @@ page. The user dashboard lets them:
 
 - view and edit their **email**
 - change their **web password**
-- set/clear their **SSH password** (applied to their VM immediately)
-- manage their **SSH keys** (add/remove; synced to the VM and the SSH router
-  automatically; removing the last key is blocked when no password is set)
-- see their **VM** (status, limits, SSH command)
-- **start, stop, and restart** their VM
-- **request** more memory / CPUs / storage / a new VM (each with an optional
-  note, editable while the request is still pending)
+- set/clear their **SSH password** (applied to all of their VMs immediately)
+- manage their **SSH keys** (add/remove; synced to all of their VMs and the
+  SSH router automatically; removing the last key is blocked when no password
+  is set)
+- see their **VMs** (status, limits, and SSH command for each)
+- **start, stop, and restart** each VM
+- **request** more memory / CPUs / storage for a specific VM, or a new VM
+  (each with an optional note, editable while the request is still pending)
 
 Requests land in a queue on the admin dashboard; the admin applies the change
 via the normal instance page and marks the request **Done** (or **Deny** with
@@ -156,8 +161,8 @@ Keys remain the recommended default (and the image still ships key-only by
 default), but a friend may instead — or additionally — log in with a password.
 The admin panel supports this directly: set a password when creating a user,
 or later from the user's page. Passwords are stored **only as a sha512-crypt
-hash** (`$6$…`), applied to the running instance immediately (sshd reloads),
-and re-applied automatically if the instance is ever recreated.
+hash** (`$6$…`), applied to all of the user's running instances immediately
+(sshd reloads), and re-applied automatically if an instance is ever recreated.
 
 Password auth is enabled per instance: the container only gets
 `PasswordAuthentication yes` when a password hash is present.
@@ -204,7 +209,8 @@ Instead of handing each friend a port number, you can run
 [sshpiper](https://github.com/tg123/sshpiper) as a single SSH entry point:
 friends connect to one DNS name and the router forwards them to their own
 instance based on the **username** (SSH has no SNI, so the username is what
-routes — use unique instance names):
+routes — use unique instance names). Each instance gets its own routing
+entry, so a user with several VMs logs in as the VM's name:
 
 ```bash
 ssh alice@vps.ion606.com -p 2222        # reaches instance 'alice'
@@ -640,4 +646,3 @@ ssh -L 9443:127.0.0.1:9443 admin@your-server.example
 ```
 
 Then open `https://localhost:9443` and complete initial setup.
-

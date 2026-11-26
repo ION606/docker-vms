@@ -41,7 +41,7 @@
     <button type="submit">Remove SSH password (key-only)</button>
   </form>
   {% endif %}
-  <p class="muted">Applied to your VM immediately. Via the SSH router, a password
+  <p class="muted">Applied to your VMs immediately. Via the SSH router, a password
     takes precedence — your keys keep working on the direct port.</p>
 </section>
 
@@ -51,30 +51,35 @@
 </section>
 
 <section class="card">
-  <h2>My VM</h2>
-  {% if record %}
-    {% if container %}
+  <h2>My VMs</h2>
+  {% if vms %}
+    {% for vm in vms %}
+    <h3>{{ vm.record.name }}</h3>
+    {% if vm.container %}
       <table class="kv">
-        <tr><th>Status</th><td><span class="badge status-{{ container.status }}">{{ container.status }}</span></td></tr>
-        <tr><th>SSH</th><td class="mono">{{ ssh_hint }}</td></tr>
-        <tr><th>Limits</th><td>{{ record.memory }} / {{ record.cpus }} cpus
-          {% if record.storage %} · storage {{ record.storage }}{% endif %}
-          {% if record.cpuset %} · pinned cores <span class="mono">{{ record.cpuset }}</span>{% endif %}
+        <tr><th>Status</th><td><span class="badge status-{{ vm.container.status }}">{{ vm.container.status }}</span></td></tr>
+        <tr><th>SSH</th><td class="mono">{{ vm.ssh_hint }}</td></tr>
+        <tr><th>Limits</th><td>{{ vm.record.memory }} / {{ vm.record.cpus }} cpus
+          {% if vm.record.storage %} · storage {{ vm.record.storage }}{% endif %}
+          {% if vm.record.cpuset %} · pinned cores <span class="mono">{{ vm.record.cpuset }}</span>{% endif %}
         </td></tr>
       </table>
       <div class="btnrow">
-        {% if container.status == "running" %}
+        {% if vm.container.status == "running" %}
         <form method="post" action="/u/instance/stop" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="instance" value="{{ vm.record.name }}">
           <button type="submit">Stop VM</button>
         </form>
         <form method="post" action="/u/instance/restart" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="instance" value="{{ vm.record.name }}">
           <button type="submit">Restart VM</button>
         </form>
         {% else %}
         <form method="post" action="/u/instance/start" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="instance" value="{{ vm.record.name }}">
           <button type="submit">Start VM</button>
         </form>
         {% endif %}
@@ -82,6 +87,7 @@
     {% else %}
       <p><span class="badge status-missing">container missing</span> — ask the admin to check it.</p>
     {% endif %}
+    {% endfor %}
   {% else %}
     <p class="muted">No VM yet. Request one below.</p>
   {% endif %}
@@ -90,33 +96,33 @@
 <section class="card">
   <h2>Requests</h2>
   <div class="btnrow">
-    {% if record %}
+    {% for vm in vms %}
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="memory">
-      <input type="hidden" name="instance" value="{{ record.name }}">
+      <input type="hidden" name="instance" value="{{ vm.record.name }}">
       <input name="details" placeholder="note (optional)" maxlength="500">
-      <button type="submit">Request more memory</button>
+      <button type="submit">Request more memory ({{ vm.record.name }})</button>
     </form>
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="cpu">
-      <input type="hidden" name="instance" value="{{ record.name }}">
+      <input type="hidden" name="instance" value="{{ vm.record.name }}">
       <input name="details" placeholder="note (optional)" maxlength="500">
-      <button type="submit">Request more CPUs</button>
+      <button type="submit">Request more CPUs ({{ vm.record.name }})</button>
     </form>
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="storage">
-      <input type="hidden" name="instance" value="{{ record.name }}">
+      <input type="hidden" name="instance" value="{{ vm.record.name }}">
       <input name="details" placeholder="note (optional)" maxlength="500">
-      <button type="submit">Request more storage</button>
+      <button type="submit">Request more storage ({{ vm.record.name }})</button>
     </form>
-    {% endif %}
+    {% endfor %}
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="new_vm">
-      <input name="details" placeholder="note (optional)" maxlength="500">
+      <input name="details" placeholder="note (optional, e.g. a label like 'web')" maxlength="500">
       <button type="submit">Request a new VM</button>
     </form>
   </div>

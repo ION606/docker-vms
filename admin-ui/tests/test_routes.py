@@ -89,9 +89,20 @@ def test_create_instance_flow(client, fake_docker):
     assert page.status_code == 200
     assert "ssh -p 2201" in page.text
 
-    # second instance for same user is rejected
+    # second instance for same user needs a label
     resp = client.post("/instances/create", data={"user_id": "1", "csrf": token})
     assert resp.headers["location"] == "/"
+
+    # with a label it becomes <user>-<label>
+    resp = client.post(
+        "/instances/create",
+        data={"user_id": "1", "label": "web", "csrf": token},
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/instances/alice-web"
+    _, _, kwargs = fake_docker.run_calls[1]
+    assert kwargs["name"] == "alice-web"
+    assert kwargs["ports"] == {"22/tcp": 2202}
 
 
 def test_instance_actions(client, fake_docker):

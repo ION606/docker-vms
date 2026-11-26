@@ -70,40 +70,44 @@ def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     user, resp = _get_user(request, conn)
     if resp:
         return resp
-    record = db.get_instance_for_user(conn, user.id)
+    records = db.list_instances_for_user(conn, user.id)
     keys = db.list_keys(conn, user.id)
     requests = db.list_requests_for_user(conn, user.id)
-    container = None
-    if record is not None:
+    containers = {}
+    if records:
         try:
             client = get_docker(request)
-            infos = {
+            containers = {
                 c.name: c
                 for c in docker_ops.list_containers(client, request.app.state.settings.image)
             }
-            container = infos.get(record.name)
         except Exception:
-            container = None
+            containers = {}
     settings = request.app.state.settings
-    ssh_hint = None
-    if record is not None:
+    vms = []
+    for record in records:
         if settings.router_enabled and settings.router_host:
             from .. import router as ssh_router
 
-            ssh_hint = ssh_router.ssh_hint(
+            hint = ssh_router.ssh_hint(
                 settings.router_host, settings.router_port, record.name
             )
         else:
-            ssh_hint = f"ssh -p {record.port} root@<this-server>"
+            hint = f"ssh -p {record.port} root@<this-server>"
+        vms.append(
+            {
+                "record": record,
+                "container": containers.get(record.name),
+                "ssh_hint": hint,
+            }
+        )
     return render(
         request,
         "user_dash.html",
         user=user,
-        record=record,
-        container=container,
+        vms=vms,
         keys=keys,
         requests=requests,
-        ssh_hint=ssh_hint,
         base_url="/u",
     )
 
@@ -158,10 +162,10 @@ async def set_ssh_password(
     try:
         pw_hash = sha512_crypt(password)
         db.set_user_password(conn, user.id, pw_hash)
-        record = db.get_instance_for_user(conn, user.id)
-        if record is not None:
+        records = db.list_instances_for_user(conn, user.id)
+        if records:
             client = get_docker(request)
-            docker_ops.set_instance_password(client, record.name, pw_hash)
+            sync.set_password_on_instances(client, records, pw_hash)
             sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
         flash(
             request,
@@ -192,10 +196,10 @@ async def clear_ssh_password(
         return redirect("/u/")
     try:
         db.set_user_password(conn, user.id, "")
-        record = db.get_instance_for_user(conn, user.id)
-        if record is not None:
+        records = db.list_instances_for_user(conn, user.id)
+        if records:
             client = get_docker(request)
-            docker_ops.set_instance_password(client, record.name, "!")
+            sync.set_password_on_instances(client, records, "!")
             sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
         flash(request, "SSH password removed (key-only login).", "success")
     except Exception as exc:
@@ -257,9 +261,10 @@ async def _instance_action(
         return resp
     form = await request.form()
     check_csrf(request, form.get("csrf"))
-    record = db.get_instance_for_user(conn, user.id)
-    if record is None:
-        flash(request, "No VM yet — request one below.", "info")
+    name = str(form.get("instance", "")).strip()
+    record = db.get_instance_record_by_name(conn, name)
+    if record is None or record.user_id != user.id:
+        flash(request, "That VM doesn't belong to you.", "error")
         return redirect("/u/")
     try:
         client = get_docker(request)
@@ -306,10 +311,10 @@ async def create_request(
     if kind not in REQUEST_KINDS:
         flash(request, "Unknown request type.", "error")
         return redirect("/u/")
-    record = db.get_instance_for_user(conn, user.id)
+    own_names = {r.name for r in db.list_instances_for_user(conn, user.id)}
     if kind == "new_vm":
         instance_name = ""
-    elif record is None or instance_name != record.name:
+    elif instance_name not in own_names:
         flash(request, "That instance doesn't belong to you.", "error")
         return redirect("/u/")
     db.create_request(conn, user.id, kind, instance_name, details)

@@ -268,9 +268,11 @@ def get_instance_record_by_name(conn: sqlite3.Connection, name: str) -> Instance
     return _instance(row) if row else None
 
 
-def get_instance_for_user(conn: sqlite3.Connection, user_id: int) -> InstanceRecord | None:
-    row = conn.execute("SELECT * FROM instances WHERE user_id = ?", (user_id,)).fetchone()
-    return _instance(row) if row else None
+def list_instances_for_user(conn: sqlite3.Connection, user_id: int) -> list[InstanceRecord]:
+    rows = conn.execute(
+        "SELECT * FROM instances WHERE user_id = ? ORDER BY name", (user_id,)
+    ).fetchall()
+    return [_instance(r) for r in rows]
 
 
 def list_instance_records(conn: sqlite3.Connection) -> list[InstanceRecord]:

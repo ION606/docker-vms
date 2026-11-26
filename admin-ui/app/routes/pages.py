@@ -34,9 +34,9 @@ def _dashboard_ctx(request: Request, conn: sqlite3.Connection) -> dict[str, Any]
     users = db.list_users(conn)
     users_by_id = {u.id: u for u in users}
     records = db.list_instance_records(conn)
-    users_with_instance = {
-        r.user_id for r in records
-    }
+    instance_counts: dict[int, int] = {}
+    for r in records:
+        instance_counts[r.user_id] = instance_counts.get(r.user_id, 0) + 1
     pending = [
         {"request": r, "user": users_by_id.get(r.user_id)}
         for r in db.list_pending_requests(conn)
@@ -46,8 +46,8 @@ def _dashboard_ctx(request: Request, conn: sqlite3.Connection) -> dict[str, Any]
         "instances": _merge_instances(containers, records),
         "users": users,
         "key_counts": key_counts,
+        "instance_counts": instance_counts,
         "pending_requests": pending,
-        "users_without_instance": [u for u in users if u.id not in users_with_instance],
         "docker_error": docker_error,
         "port_range": (
             request.app.state.settings.port_range_start,
@@ -87,27 +87,32 @@ def user_detail(
     user = db.get_user_by_name(conn, name)
     if user is None:
         return redirect("/")
-    record = db.get_instance_for_user(conn, user.id)
-    container = None
-    stats = None
-    if record is not None:
-        try:
-            client = get_docker(request)
-            infos = {
-                c.name: c
-                for c in docker_ops.list_containers(client, request.app.state.settings.image)
-            }
-            container = infos.get(record.name)
-            stats = docker_ops.container_stats(client, record.name)
-        except Exception:
-            container = None
+    records = db.list_instances_for_user(conn, user.id)
+    containers = {}
+    try:
+        client = get_docker(request)
+        containers = {
+            c.name: c
+            for c in docker_ops.list_containers(client, request.app.state.settings.image)
+        }
+    except Exception:
+        containers = {}
+    instances = []
+    for record in records:
+        stats = None
+        if record.name in containers:
+            try:
+                stats = docker_ops.container_stats(client, record.name)
+            except Exception:
+                stats = None
+        instances.append(
+            {"record": record, "container": containers.get(record.name), "stats": stats}
+        )
     return render(
         request,
         "user.html",
         user=user,
-        record=record,
-        container=container,
-        stats=stats,
+        instances=instances,
         keys=db.list_keys(conn, user.id),
         user_requests=db.list_requests_for_user(conn, user.id),
         router_enabled=request.app.state.settings.router_enabled,

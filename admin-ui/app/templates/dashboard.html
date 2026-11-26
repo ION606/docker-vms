@@ -87,16 +87,23 @@
 
 <section class="card">
   <h2>Create instance</h2>
-  {% if users_without_instance %}
+  {% if users %}
   <form method="post" action="/instances/create" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>User
       <select name="user_id" required>
-        {% for u in users_without_instance %}
-        <option value="{{ u.id }}">{{ u.name }}</option>
+        {% for u in users %}
+        <option value="{{ u.id }}">{{ u.name }}
+          {%- set count = instance_counts.get(u.id, 0) -%}
+          {%- if count %} ({{ count }} VM{{ "s" if count != 1 }}){% endif -%}
+        </option>
         {% endfor %}
       </select>
     </label>
+    <label>Label <span class="muted">(optional — for a second VM; the name
+      becomes &lt;user&gt;-&lt;label&gt;)</span>
+      <input name="label" pattern="[a-z0-9][a-z0-9-]{0,20}"
+        placeholder="web"></label>
     <label>Port <input name="port" type="number"
       placeholder="auto ({{ port_range[0] }}-{{ port_range[1] }})"
       min="{{ port_range[0] }}" max="{{ port_range[1] }}"></label>
@@ -106,7 +113,7 @@
     <button type="submit" class="primary">Create instance</button>
   </form>
   {% else %}
-  <p class="muted">Every user already has an instance (or no users exist).</p>
+  <p class="muted">No users yet — create a user first.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -37,7 +37,10 @@ def test_start_stopped_instance(client, fake_docker):
     container.stop()
     assert "Start VM" in client.get("/u/").text
 
-    resp = client.post("/u/instance/start", data={"csrf": user_csrf(client)})
+    resp = client.post(
+        "/u/instance/start",
+        data={"csrf": user_csrf(client), "instance": "alice"},
+    )
     assert resp.status_code == 303
     assert ("start",) in container.calls
     assert "started" in client.get("/u/").text
@@ -49,7 +52,10 @@ def test_stop_running_instance(client, fake_docker):
     user_login(client)
     container = fake_docker._containers["alice"]
 
-    resp = client.post("/u/instance/stop", data={"csrf": user_csrf(client)})
+    resp = client.post(
+        "/u/instance/stop",
+        data={"csrf": user_csrf(client), "instance": "alice"},
+    )
     assert resp.status_code == 303
     assert ("stop", 30) in container.calls
     assert "stopped" in client.get("/u/").text
@@ -60,7 +66,10 @@ def test_restart_running_instance(client, fake_docker):
     user_login(client)
     container = fake_docker._containers["alice"]
 
-    resp = client.post("/u/instance/restart", data={"csrf": user_csrf(client)})
+    resp = client.post(
+        "/u/instance/restart",
+        data={"csrf": user_csrf(client), "instance": "alice"},
+    )
     assert resp.status_code == 303
     assert ("restart", 30) in container.calls
     assert "restarted" in client.get("/u/").text
@@ -87,18 +96,19 @@ def test_instance_action_requires_csrf(client, fake_docker):
 
 
 def test_user_cannot_act_on_other_users_instance(client, fake_docker):
-    # two users: alice's action only ever touches alice's container
+    # bob names alice's instance explicitly; the ownership check refuses it
     _make_user_with_web_access(client, name="alice")
     _make_user_with_web_access(client, name="bob", user_id="2")
     user_login(client, name="bob")
-    container = fake_docker._containers["alice"]
 
-    resp = client.post("/u/instance/stop", data={"csrf": user_csrf(client)})
+    resp = client.post(
+        "/u/instance/stop",
+        data={"csrf": user_csrf(client), "instance": "alice"},
+    )
     assert resp.status_code == 303
-    assert container.calls == []
-    # bob's own instance got the stop, and the flash confirms it
-    assert fake_docker._containers["bob"].calls == [("stop", 30)]
-    assert "stopped" in client.get("/u/").text
+    assert fake_docker._containers["alice"].calls == []
+    assert fake_docker._containers["bob"].calls == []
+    assert "belong to you" in client.get("/u/").text
 
 
 def test_action_surfaces_docker_errors(client, fake_docker):
@@ -106,6 +116,9 @@ def test_action_surfaces_docker_errors(client, fake_docker):
     user_login(client)
     del fake_docker._containers["alice"]  # container vanished under the panel
 
-    resp = client.post("/u/instance/restart", data={"csrf": user_csrf(client)})
+    resp = client.post(
+        "/u/instance/restart",
+        data={"csrf": user_csrf(client), "instance": "alice"},
+    )
     assert resp.status_code == 303
     assert "Could not" in client.get("/u/").text
