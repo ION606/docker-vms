@@ -148,6 +148,9 @@ class FakeDockerClient:
     def ping(self):
         return True
 
+    def events(self, decode=False, filters=None):
+        return iter(())
+
     def add_container(self, name, **kwargs):
         container = FakeContainer(name, **kwargs)
         container._client = self
@@ -176,7 +179,7 @@ def fake_docker():
 
 @pytest.fixture
 def client(settings, fake_docker):
-    app = create_app(settings=settings, docker_client=fake_docker)
+    app = create_app(settings=settings, docker_client=fake_docker, start_workers=False)
     return TestClient(app, follow_redirects=False)
 
 

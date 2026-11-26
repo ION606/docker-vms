@@ -1,5 +1,22 @@
 # dvps instances with Docker + Kata
 
+## Quick install
+
+One interactive script sets up a fresh server end to end: system packages
+(docker, python, lxcfs, optionally kata-containers), the `dvps:local` image,
+the admin panel as a systemd service, and optionally the SSH router. It asks
+for everything it needs — no domain required, a plain IP works.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ION606/docker-vms/main/install.sh -o install.sh
+sudo bash install.sh
+```
+
+(or `sudo ./install.sh` from a repo checkout). Fedora/RHEL and Debian/Ubuntu
+are supported. It prompts for the admin password, the container runtime
+(kata or runc), the panel bind address/port, and whether to install the SSH
+router. The manual steps below remain for reference and custom setups.
+
 ## Assumptions
 
 - Kata and SELinux are configured and verified.

@@ -36,6 +36,7 @@ fi
 docker rm -f dvps-router >/dev/null 2>&1 || true
 
 rm -f /etc/systemd/system/dvps-admin.service /etc/systemd/system/dvps-router.service
+rm -rf /etc/systemd/system/dvps-admin.service.d /etc/systemd/system/dvps-router.service.d
 
 # storage quota mounts (loop-backed ext4 images)
 for unit in /etc/systemd/system/srv-dvps-*.mount; do

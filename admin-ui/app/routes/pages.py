@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
-from .. import db, docker_ops, router as ssh_router, storage as storage_mod
+from .. import alerts as alerts_mod, db, docker_ops, router as ssh_router, storage as storage_mod
 from ..auth import current_user_id, is_admin, require_admin
 from ..web import get_db, get_docker, redirect, render
 
@@ -70,6 +70,24 @@ def home(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     if current_user_id(request) is not None:
         return redirect("/u/")
     return render(request, "home.html")
+
+
+@router.get("/alerts")
+def alerts_page(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    require_admin(request)
+    smtp = alerts_mod.load_smtp_config(conn)
+    has_smtp_password = bool(smtp.pop("password"))
+    return render(
+        request,
+        "alerts.html",
+        smtp=smtp,
+        has_smtp_password=has_smtp_password,
+        subject_tpl=db.get_setting(conn, "alert_subject_template"),
+        body_tpl=db.get_setting(conn, "alert_body_template"),
+        default_subject=alerts_mod.DEFAULT_SUBJECT_TEMPLATE,
+        default_body=alerts_mod.DEFAULT_BODY_TEMPLATE,
+        log=db.list_alert_log(conn),
+    )
 
 
 @router.get("/partials/instances")

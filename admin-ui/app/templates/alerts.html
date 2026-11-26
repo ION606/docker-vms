@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Alerts · dvps Admin{% endblock %}
+{% block content %}
+<h1>Alerts</h1>
+
+<section class="card">
+  <h2>Email (SMTP) &amp; message template</h2>
+  <form method="post" action="/alerts/settings" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>SMTP host
+      <input name="smtp_host" value="{{ smtp.host }}" placeholder="mail.example.com"></label>
+    <label>Port
+      <input name="smtp_port" value="{{ smtp.port }}" placeholder="587 (465 = SSL)"></label>
+    <label>Username
+      <input name="smtp_username" value="{{ smtp.username }}" autocomplete="off"></label>
+    <label>Password
+      <input name="smtp_password" type="password" autocomplete="new-password"
+        placeholder="{% if has_smtp_password %}(saved — leave blank to keep){% endif %}"></label>
+    <label>From address
+      <input name="smtp_from" type="email" value="{{ smtp['from'] }}"
+        placeholder="alerts@example.com"></label>
+    <label><input type="checkbox" name="smtp_tls" {% if smtp.tls %}checked{% endif %}>
+      Use STARTTLS</label>
+    <label>Subject template
+      <input name="alert_subject_template" value="{{ subject_tpl }}"
+        placeholder="{{ default_subject }}"></label>
+    <label>Body template
+      <textarea name="alert_body_template" rows="4"
+        placeholder="{{ default_body }}">{{ body_tpl }}</textarea></label>
+    <p class="muted">Placeholders: <span class="mono">%USER%</span>
+      <span class="mono">%VM_NAME%</span> <span class="mono">%EVENT%</span>
+      <span class="mono">%DETAILS%</span> <span class="mono">%TIME%</span>.
+      Blank templates use the defaults shown as placeholders. Users receive alerts
+      on the destinations and events they pick on their own dashboard.</p>
+    <button type="submit">Save alert settings</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Send test email</h2>
+  <form method="post" action="/alerts/test" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="to" type="email" required placeholder="you@example.com">
+    <button type="submit">Send test</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Alert log</h2>
+  {% if log %}
+  <table>
+    <thead><tr><th>When</th><th>Event</th><th>Channel</th><th>Target</th>
+      <th>Status</th><th>Detail</th></tr></thead>
+    <tbody>
+      {% for e in log %}
+      <tr>
+        <td>{{ e.created_at[:19].replace('T', ' ') }}</td>
+        <td>{{ e.event.replace('_', ' ') }}</td>
+        <td>{{ e.channel_kind }}</td>
+        <td>{{ e.target }}</td>
+        <td><span class="badge status-{{ 'running' if e.status == 'ok' else 'exited' }}">{{ e.status }}</span></td>
+        <td>{{ e.detail or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No alerts delivered yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

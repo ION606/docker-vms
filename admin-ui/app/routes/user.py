@@ -6,7 +6,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import db, docker_ops, sync
+from .. import alerts, db, docker_ops, sync
 from ..auth import (
     check_csrf,
     current_user_id,
@@ -108,6 +108,9 @@ def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
         vms=vms,
         keys=keys,
         requests=requests,
+        alert_channels=db.list_channels(conn, user.id),
+        subscriptions=db.get_subscriptions(conn, user.id),
+        event_labels=alerts.EVENT_LABELS,
         base_url="/u",
     )
 
@@ -350,4 +353,100 @@ async def cancel_request(
     check_csrf(request, form.get("csrf"))
     db.cancel_request(conn, request_id, user.id)
     flash(request, "Request cancelled.", "success")
+    return redirect("/u/")
+
+
+def _validate_channel(kind: str, target: str) -> str:
+    target = target.strip()[:200]
+    if kind == "email":
+        if not target or "@" not in target or " " in target:
+            raise ValidationError("Enter a valid email address.")
+    elif kind == "webhook":
+        if not target.startswith(("http://", "https://")):
+            raise ValidationError("Webhook URL must start with http:// or https://.")
+    else:
+        raise ValidationError("Unknown channel type.")
+    return target
+
+
+@router.post("/alerts/channels/add")
+async def add_alert_channel(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    try:
+        kind = str(form.get("kind", ""))
+        target = _validate_channel(kind, str(form.get("target", "")))
+        db.add_channel(conn, user.id, kind, target)
+        flash(request, "Alert destination added.", "success")
+    except ValidationError as exc:
+        flash(request, str(exc), "error")
+    return redirect("/u/")
+
+
+@router.post("/alerts/channels/{channel_id}/remove")
+async def remove_alert_channel(
+    request: Request, channel_id: int, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    db.remove_channel(conn, channel_id, user.id)
+    flash(request, "Alert destination removed.", "success")
+    return redirect("/u/")
+
+
+@router.post("/alerts/channels/{channel_id}/test")
+async def test_alert_channel(
+    request: Request, channel_id: int, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    channel = next(
+        (c for c in db.list_channels(conn, user.id) if c.id == channel_id), None
+    )
+    if channel is None:
+        flash(request, "That alert destination doesn't belong to you.", "error")
+        return redirect("/u/")
+    try:
+        if channel.kind == "email":
+            alerts.send_email(
+                alerts.load_smtp_config(conn), channel.target,
+                "dvps test alert", "This is a test alert from dvps.",
+            )
+        else:
+            alerts.send_webhook(
+                channel.target,
+                {"event": "test", "user": user.name, "vm_name": "",
+                 "details": "test", "time": "", "message": "dvps test alert"},
+            )
+        flash(request, f"Test sent to {channel.target}.", "success")
+    except Exception as exc:
+        flash(request, f"Test failed: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/alerts/subscriptions")
+async def save_alert_subscriptions(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    events = {
+        str(e) for e in form.getlist("events") if str(e) in alerts.ALL_EVENTS
+    }
+    db.set_subscriptions(conn, user.id, events)
+    flash(request, "Alert preferences saved.", "success")
     return redirect("/u/")

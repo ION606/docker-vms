@@ -1,22 +1,59 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import alerts, db
+from .alerts import AlertService
 from .config import Settings, load_settings
 from .routes import actions, pages, user
 from .web import STATIC_DIR
 
 
-def create_app(settings: Settings | None = None, docker_client: Any = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    docker_client: Any = None,
+    start_workers: bool = True,
+) -> FastAPI:
     if settings is None:
         settings = load_settings()
 
-    app = FastAPI(title="dvps Admin", docs_url=None, redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        monitor = None
+        if start_workers:
+            dispatcher = alerts.AlertDispatcher(settings.db_path)
+            dispatcher.start()
+            app.state.alerts = dispatcher
+            if app.state.docker is not None:
+                monitor = alerts.DockerEventMonitor(
+                    app.state.docker, dispatcher, settings.db_path
+                )
+                monitor.start()
+        try:
+            yield
+        finally:
+            if start_workers:
+                if monitor is not None:
+                    monitor.stop()
+                conn = db.connect(settings.db_path)
+                try:
+                    for uid in db.list_subscribed_user_ids(
+                        conn, alerts.HOST_SHUTDOWN
+                    ):
+                        dispatcher.enqueue(uid, alerts.HOST_SHUTDOWN)
+                finally:
+                    conn.close()
+                dispatcher.flush()
+                dispatcher.stop()
+
+    app = FastAPI(title="dvps Admin", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.settings = settings
+    app.state.alerts = AlertService(settings.db_path)
 
     if docker_client is None:
         try:

@@ -5,7 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import cpu_alloc, db, docker_ops, router as ssh_router, storage, sync
+from .. import alerts, cpu_alloc, db, docker_ops, router as ssh_router, storage, sync
 from ..auth import check_csrf, flash, hash_password, require_admin, verify_password
 from ..passwords import sha512_crypt
 from ..web import get_db, get_docker, redirect
@@ -20,6 +20,15 @@ def _docker_error(exc: Exception) -> str:
 
 def _storage_runner(request: Request):
     return getattr(request.app.state, "storage_runner", None)
+
+
+def _alert(request: Request, user_id: int, event: str, vm_name: str = "",
+           details: str = "") -> None:
+    """Fire an alert; a broken alert system must never fail the admin action."""
+    try:
+        request.app.state.alerts.enqueue(user_id, event, vm_name, details)
+    except Exception:
+        pass
 
 
 @router.post("/login")
@@ -284,6 +293,7 @@ async def delete_user(
                             runner=_storage_runner(request),
                         )
                     db.delete_instance_record(conn, record.name)
+                    _alert(request, user.id, alerts.VM_REMOVED, record.name)
                     if request.app.state.settings.router_enabled:
                         ssh_router.remove_route(
                             request.app.state.settings.router_dir, record.name
@@ -398,6 +408,7 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
                 storage.remove(name, base=settings.storage_dir, runner=runner)
             raise
         db.create_instance_record(conn, name, user.id, port, memory, cpus, storage_size, cpuset)
+        _alert(request, user.id, alerts.VM_CREATED, name)
 
         hint = f"ssh -p {port} root@<this-server>"
         if settings.router_enabled:
@@ -556,6 +567,8 @@ async def remove(
         client = get_docker(request)
         docker_ops.remove_instance(client, name, delete_volume)
         db.delete_instance_record(conn, name)
+        if record is not None:
+            _alert(request, record.user_id, alerts.VM_REMOVED, name)
         if request.app.state.settings.router_enabled:
             ssh_router.remove_route(request.app.state.settings.router_dir, name)
         if record is not None and record.storage and delete_volume:
@@ -576,6 +589,46 @@ async def remove(
         return redirect(f"/instances/{name}")
 
 
+@router.post("/alerts/settings")
+async def save_alert_settings(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    require_admin(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    for key in ("smtp_host", "smtp_port", "smtp_username", "smtp_from",
+                "alert_subject_template", "alert_body_template"):
+        db.set_setting(conn, key, str(form.get(key, "")).strip())
+    db.set_setting(conn, "smtp_tls", "on" if form.get("smtp_tls") == "on" else "")
+    password = str(form.get("smtp_password", "")).strip()
+    if password:  # blank keeps the stored password
+        db.set_setting(conn, "smtp_password", password)
+    flash(request, "Alert settings saved.", "success")
+    return redirect("/alerts")
+
+
+@router.post("/alerts/test")
+async def send_test_email(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    require_admin(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    to = str(form.get("to", "")).strip()
+    if not to or "@" not in to:
+        flash(request, "Enter a valid email address for the test.", "error")
+        return redirect("/alerts")
+    try:
+        alerts.send_email(
+            alerts.load_smtp_config(conn), to,
+            "dvps test alert", "This is a test alert from your dvps admin panel.",
+        )
+        flash(request, f"Test email sent to {to}.", "success")
+    except Exception as exc:
+        flash(request, f"Test email failed: {exc}", "error")
+    return redirect("/alerts")
+
+
 @router.post("/requests/{request_id}/done")
 async def request_done(
     request: Request, request_id: int, conn: sqlite3.Connection = Depends(get_db)
@@ -584,7 +637,10 @@ async def request_done(
     form = await request.form()
     check_csrf(request, form.get("csrf"))
     note = str(form.get("admin_note", "")).strip()[:500]
+    req = db.get_request(conn, request_id)
     db.set_request_status(conn, request_id, "done", note)
+    if req is not None:
+        _alert(request, req.user_id, alerts.REQUEST_APPROVED, req.instance_name, note)
     flash(request, "Request marked done.", "success")
     return redirect("/")
 
@@ -597,6 +653,9 @@ async def request_deny(
     form = await request.form()
     check_csrf(request, form.get("csrf"))
     note = str(form.get("admin_note", "")).strip()[:500]
+    req = db.get_request(conn, request_id)
     db.set_request_status(conn, request_id, "denied", note)
+    if req is not None:
+        _alert(request, req.user_id, alerts.REQUEST_DENIED, req.instance_name, note)
     flash(request, "Request denied.", "success")
     return redirect("/")

@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .models import InstanceRecord, Key, Request, User
+from .models import AlertChannel, AlertLogEntry, InstanceRecord, Key, Request, User
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -45,6 +45,32 @@ CREATE TABLE IF NOT EXISTS requests (
     admin_note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     handled_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS alert_channels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('email', 'webhook')),
+    target TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_subscriptions (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    PRIMARY KEY (user_id, event)
+);
+CREATE TABLE IF NOT EXISTS alert_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    channel_kind TEXT NOT NULL,
+    target TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('ok', 'error')),
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
 );
 """
 
@@ -320,6 +346,11 @@ def create_request(
     return _request(row)
 
 
+def get_request(conn: sqlite3.Connection, request_id: int) -> Request | None:
+    row = conn.execute("SELECT * FROM requests WHERE id = ?", (request_id,)).fetchone()
+    return _request(row) if row else None
+
+
 def list_requests_for_user(conn: sqlite3.Connection, user_id: int) -> list[Request]:
     rows = conn.execute(
         "SELECT * FROM requests WHERE user_id = ? ORDER BY id DESC", (user_id,)
@@ -364,3 +395,135 @@ def cancel_request(conn: sqlite3.Connection, request_id: int, user_id: int) -> N
         (request_id, user_id),
     )
     conn.commit()
+
+
+# --- settings ---
+
+
+def get_setting(conn: sqlite3.Connection, key: str, default: str = "") -> str:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?)"
+        " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+    conn.commit()
+
+
+# --- alert channels ---
+
+
+def _channel(row: sqlite3.Row) -> AlertChannel:
+    return AlertChannel(
+        id=row["id"],
+        user_id=row["user_id"],
+        kind=row["kind"],
+        target=row["target"],
+        created_at=row["created_at"],
+    )
+
+
+def list_channels(conn: sqlite3.Connection, user_id: int) -> list[AlertChannel]:
+    rows = conn.execute(
+        "SELECT * FROM alert_channels WHERE user_id = ? ORDER BY id", (user_id,)
+    ).fetchall()
+    return [_channel(r) for r in rows]
+
+
+def add_channel(
+    conn: sqlite3.Connection, user_id: int, kind: str, target: str
+) -> AlertChannel:
+    cur = conn.execute(
+        "INSERT INTO alert_channels (user_id, kind, target, created_at)"
+        " VALUES (?, ?, ?, ?)",
+        (user_id, kind, target, _now()),
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT * FROM alert_channels WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    return _channel(row)
+
+
+def remove_channel(conn: sqlite3.Connection, channel_id: int, user_id: int) -> None:
+    conn.execute(
+        "DELETE FROM alert_channels WHERE id = ? AND user_id = ?",
+        (channel_id, user_id),
+    )
+    conn.commit()
+
+
+# --- alert subscriptions ---
+
+
+def get_subscriptions(conn: sqlite3.Connection, user_id: int) -> set[str]:
+    rows = conn.execute(
+        "SELECT event FROM alert_subscriptions WHERE user_id = ?", (user_id,)
+    ).fetchall()
+    return {r["event"] for r in rows}
+
+
+def set_subscriptions(
+    conn: sqlite3.Connection, user_id: int, events: set[str]
+) -> None:
+    conn.execute("DELETE FROM alert_subscriptions WHERE user_id = ?", (user_id,))
+    conn.executemany(
+        "INSERT INTO alert_subscriptions (user_id, event) VALUES (?, ?)",
+        [(user_id, event) for event in events],
+    )
+    conn.commit()
+
+
+def list_subscribed_user_ids(conn: sqlite3.Connection, event: str) -> list[int]:
+    rows = conn.execute(
+        "SELECT user_id FROM alert_subscriptions WHERE event = ?", (event,)
+    ).fetchall()
+    return [r["user_id"] for r in rows]
+
+
+# --- alert log ---
+
+
+def _alert_log_entry(row: sqlite3.Row) -> AlertLogEntry:
+    return AlertLogEntry(
+        id=row["id"],
+        user_id=row["user_id"],
+        event=row["event"],
+        channel_kind=row["channel_kind"],
+        target=row["target"],
+        status=row["status"],
+        detail=row["detail"],
+        created_at=row["created_at"],
+    )
+
+
+def add_alert_log(
+    conn: sqlite3.Connection,
+    user_id: int,
+    event: str,
+    channel_kind: str,
+    target: str,
+    status: str,
+    detail: str = "",
+) -> None:
+    conn.execute(
+        "INSERT INTO alert_log (user_id, event, channel_kind, target, status, detail,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, event, channel_kind, target, status, detail[:500], _now()),
+    )
+    conn.execute(
+        "DELETE FROM alert_log WHERE id NOT IN"
+        " (SELECT id FROM alert_log ORDER BY id DESC LIMIT 500)"
+    )
+    conn.commit()
+
+
+def list_alert_log(conn: sqlite3.Connection, limit: int = 50) -> list[AlertLogEntry]:
+    rows = conn.execute(
+        "SELECT * FROM alert_log ORDER BY id DESC LIMIT ?", (limit,)
+    ).fetchall()
+    return [_alert_log_entry(r) for r in rows]

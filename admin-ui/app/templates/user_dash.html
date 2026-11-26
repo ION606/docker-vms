@@ -94,6 +94,56 @@
 </section>
 
 <section class="card">
+  <h2>Alerts</h2>
+  <h3>Destinations</h3>
+  {% if alert_channels %}
+  <table>
+    <thead><tr><th>Type</th><th>Target</th><th></th></tr></thead>
+    <tbody>
+      {% for c in alert_channels %}
+      <tr>
+        <td>{{ c.kind }}</td>
+        <td>{{ c.target }}</td>
+        <td>
+          <form method="post" action="/u/alerts/channels/{{ c.id }}/test" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="linklike">send test</button>
+          </form>
+          <form method="post" action="/u/alerts/channels/{{ c.id }}/remove" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="linklike">remove</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No alert destinations yet — add an email address or webhook below.</p>
+  {% endif %}
+  <form method="post" action="/u/alerts/channels/add" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="kind">
+      <option value="email">email</option>
+      <option value="webhook">webhook</option>
+    </select>
+    <input name="target" value="{{ user.email }}" placeholder="you@example.com or https://…"
+      maxlength="200" required>
+    <button type="submit">Add destination</button>
+  </form>
+
+  <h3>Events</h3>
+  <form method="post" action="/u/alerts/subscriptions" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for key, label in event_labels.items() %}
+    <label><input type="checkbox" name="events" value="{{ key }}"
+      {% if key in subscriptions %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+    <button type="submit">Save alert preferences</button>
+  </form>
+</section>
+
+<section class="card">
   <h2>Requests</h2>
   <div class="btnrow">
     {% for vm in vms %}

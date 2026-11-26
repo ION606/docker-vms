@@ -38,6 +38,27 @@ class Request:
 
 
 @dataclass
+class AlertChannel:
+    id: int
+    user_id: int
+    kind: str  # email | webhook
+    target: str
+    created_at: str
+
+
+@dataclass
+class AlertLogEntry:
+    id: int
+    user_id: int
+    event: str
+    channel_kind: str
+    target: str
+    status: str  # ok | error
+    detail: str
+    created_at: str
+
+
+@dataclass
 class InstanceRecord:
     id: int
     name: str
