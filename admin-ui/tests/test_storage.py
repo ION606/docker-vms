@@ -9,6 +9,7 @@ from app.storage import StorageError
 @pytest.fixture(autouse=True)
 def _unit_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "UNIT_DIR", tmp_path / "units")
+    monkeypatch.setattr(storage, "MOUNT_ROOT", tmp_path / "srv" / "dvps")
     (tmp_path / "units").mkdir()
 
 
@@ -46,9 +47,9 @@ def test_create_sequence(tmp_path):
     assert cmds[0].startswith("truncate -s 5G ")
     assert any("mkfs.ext4" in c for c in cmds)
     assert any(c == "systemctl daemon-reload" for c in cmds)
-    assert any("enable --now dvps-storage-alice.mount" in c for c in cmds)
+    assert any("enable --now srv-dvps-alice.mount" in c for c in cmds)
     assert (tmp_path / "volumes" / "alice.img").exists()
-    assert (tmp_path / "mounts" / "alice").is_dir()
+    assert (storage.MOUNT_ROOT / "alice").is_dir()
 
 
 def test_create_rejects_duplicate(tmp_path):
@@ -76,10 +77,10 @@ def test_shrink_sequence(tmp_path):
     runner.calls.clear()
     storage.shrink("alice", "5g", base=str(tmp_path), runner=runner)
     cmds = runner.commands()
-    assert cmds[0] == "systemctl stop dvps-storage-alice.mount"
+    assert cmds[0] == "systemctl stop srv-dvps-alice.mount"
     assert any("e2fsck -f -y" in c for c in cmds)
     assert any(c.startswith("resize2fs") and "5G" in c for c in cmds)
-    assert cmds[-1] == "systemctl start dvps-storage-alice.mount"
+    assert cmds[-1] == "systemctl start srv-dvps-alice.mount"
 
 
 def test_remove_cleans_everything(tmp_path):
@@ -87,13 +88,22 @@ def test_remove_cleans_everything(tmp_path):
     storage.create("alice", "5g", base=str(tmp_path), runner=runner)
     storage.remove("alice", base=str(tmp_path), runner=runner)
     assert not (tmp_path / "volumes" / "alice.img").exists()
-    assert not (tmp_path / "mounts" / "alice").exists()
+    assert not (storage.MOUNT_ROOT / "alice").exists()
     cmds = runner.commands()
-    assert any("disable --now dvps-storage-alice.mount" in c for c in cmds)
+    assert any("disable --now srv-dvps-alice.mount" in c for c in cmds)
+
+
+def test_unit_name_matches_mount_path(tmp_path):
+    # systemd refuses mount units whose name doesn't match Where=
+    storage.create("alice-web", "5g", base=str(tmp_path), runner=FakeRunner())
+    unit = tmp_path / "units" / "srv-dvps-alice\\x2dweb.mount"
+    assert unit.exists()
+    content = unit.read_text()
+    assert f"Where={storage.MOUNT_ROOT}/alice-web" in content
 
 
 def test_usage(tmp_path):
-    mnt = tmp_path / "mounts" / "alice"
+    mnt = storage.MOUNT_ROOT / "alice"
     mnt.mkdir(parents=True)
     usage = storage.usage("alice", base=str(tmp_path))
     assert usage is not None

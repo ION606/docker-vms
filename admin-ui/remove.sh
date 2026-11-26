@@ -38,7 +38,7 @@ docker rm -f dvps-router >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/dvps-admin.service /etc/systemd/system/dvps-router.service
 
 # storage quota mounts (loop-backed ext4 images)
-for unit in /etc/systemd/system/dvps-storage-*.mount; do
+for unit in /etc/systemd/system/srv-dvps-*.mount; do
     [[ -e "$unit" ]] || continue
     systemctl disable --now "$(basename "$unit")" || true
     rm -f "$unit"
@@ -52,10 +52,10 @@ rm -f /etc/dvps-admin.env
 echo "Removed /opt/dvps-admin and /etc/dvps-admin.env"
 
 if [[ $PURGE -eq 1 ]]; then
-    rm -rf /var/lib/dvps-admin
-    echo "Purged /var/lib/dvps-admin (database, router state, storage images)"
+    rm -rf /var/lib/dvps-admin /srv/dvps
+    echo "Purged /var/lib/dvps-admin (database, router state, storage images) and /srv/dvps (mount points)"
 else
-    echo "Kept /var/lib/dvps-admin (re-run with --purge to delete the database, router state, and storage images)"
+    echo "Kept /var/lib/dvps-admin and /srv/dvps (re-run with --purge to delete)"
 fi
 
 echo "Done. Friend instances, volumes, and the dvps image were not touched."

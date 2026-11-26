@@ -96,8 +96,8 @@ shows the instance's real limits. Existing instances get it on recreate. Set
 ## Storage quotas
 
 New instances get an enforceable storage quota: a sparse ext4 image per
-instance (`/var/lib/dvps-admin/volumes/<name>.img`), loop-mounted and
-bind-mounted into the container as `/root`. Inside the VM, `df` shows the
+instance (`/var/lib/dvps-admin/volumes/<name>.img`), loop-mounted at
+`/srv/dvps/<name>` and bind-mounted into the container as `/root`. Inside the VM, `df` shows the
 real size and writes fail at the limit. Defaults to **5g** per instance;
 change the default with `STORAGE_DEFAULT` or per instance at creation, or
 disable entirely with `STORAGE_QUOTA=false`.

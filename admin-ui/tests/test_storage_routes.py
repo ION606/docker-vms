@@ -18,6 +18,8 @@ def storage_client(client, fake_docker, tmp_path, monkeypatch):
 
     monkeypatch.setattr(storage, "UNIT_DIR", tmp_path / "units")
     (tmp_path / "units").mkdir()
+    mount_dir = tmp_path / "srv" / "dvps"
+    monkeypatch.setattr(storage, "MOUNT_ROOT", mount_dir)
     settings = replace(
         client.app.state.settings,
         storage_quota=True,
@@ -42,6 +44,7 @@ def storage_client(client, fake_docker, tmp_path, monkeypatch):
     c = TestClient(app, follow_redirects=False)
     c.runner_calls = calls
     c.storage_dir = tmp_path / "storage"
+    c.mount_dir = mount_dir
     return c
 
 
@@ -60,7 +63,7 @@ def _mk_instance(client, key=KEY, storage_field=""):
 def test_create_with_quota_uses_bind_mount(storage_client, fake_docker):
     _mk_instance(storage_client, storage_field="2g")
     _, _, kwargs = fake_docker.run_calls[0]
-    bind = storage_client.storage_dir / "mounts" / "alice"
+    bind = storage_client.mount_dir / "alice"
     assert kwargs["volumes"][str(bind)] == {"bind": "/root", "mode": "rw,z"}
     assert not any(
         k == "alice-root" for k in kwargs["volumes"]
@@ -126,7 +129,7 @@ def test_remove_with_volume_cleans_storage(storage_client, fake_docker):
     )
     assert not (storage_client.storage_dir / "volumes" / "alice.img").exists()
     assert any(
-        "disable --now dvps-storage-alice.mount" in c
+        "disable --now srv-dvps-alice.mount" in c
         for c in storage_client.runner_calls
     )
 
@@ -146,5 +149,5 @@ def test_backup_uses_mount_path(storage_client, fake_docker):
     assert resp.status_code == 200
     _, _, kwargs = fake_docker.run_calls[-1]
     source = next(iter(kwargs["volumes"]))
-    assert str(storage_client.storage_dir / "mounts" / "alice") == source
+    assert str(storage_client.mount_dir / "alice") == source
     assert kwargs["volumes"][source]["mode"] == "ro,z"

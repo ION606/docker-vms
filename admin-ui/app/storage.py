@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 DEFAULT_BASE = "/var/lib/dvps-admin"
+MOUNT_ROOT = Path("/srv/dvps")
 UNIT_DIR = Path("/etc/systemd/system")
 
 Runner = Callable[[list[str]], str]
@@ -60,11 +61,18 @@ def image_path(name: str, base: str = DEFAULT_BASE) -> Path:
 
 
 def mount_path(name: str, base: str = DEFAULT_BASE) -> Path:
-    return Path(base) / "mounts" / name
+    return MOUNT_ROOT / name
+
+
+def _escape_name(name: str) -> str:
+    # systemd unit name escaping for path components: '-' becomes \x2d
+    return name.replace("-", "\\x2d")
 
 
 def _unit_name(name: str) -> str:
-    return f"dvps-storage-{name}.mount"
+    # Mount units MUST be named after Where= (escaped). Mounts live at
+    # /srv/dvps/<name> -> srv-dvps-<name>.mount.
+    return f"srv-dvps-{_escape_name(name)}.mount"
 
 
 def _unit_path(name: str) -> Path:
