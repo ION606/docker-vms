@@ -110,7 +110,7 @@ def test_instance_actions(client, fake_docker):
     ).status_code == 303
     update_calls = [c for c in container.calls if c[0] == "update"]
     assert any(
-        c[1].get("mem_limit") == "2g" and c[1].get("nano_cpus") == 4_000_000_000
+        c[1].get("mem_limit") == 2 << 30 and c[1].get("cpu_quota") == 400_000
         for c in update_calls
     )
     # pinning on by default: the limits update also re-pins

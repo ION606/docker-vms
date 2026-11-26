@@ -182,7 +182,15 @@ def test_lifecycle_actions():
     assert names == ["stop", "start", "restart", "update", "update"]
     assert c.calls[0] == ("stop", 30)
     assert c.calls[3] == ("update", {"restart_policy": {"Name": "no"}})
-    assert c.calls[4] == ("update", {"mem_limit": "2g", "nano_cpus": 4_000_000_000})
+    assert c.calls[4] == (
+        "update",
+        {
+            "mem_limit": 2 << 30,
+            "memswap_limit": 2 * (2 << 30),
+            "cpu_period": 100_000,
+            "cpu_quota": 400_000,
+        },
+    )
 
 
 def test_replace_key_passes_key_as_argv_not_shell():

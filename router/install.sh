@@ -36,7 +36,7 @@ Router installed. To finish, enable router mode in the panel:
 add these to /etc/dvps-admin.env and restart dvps-admin:
 
     ROUTER_ENABLED=true
-    ROUTER_HOST=vps.ion606.com     # the public DNS name friends will use
+    ROUTER_HOST=vps.ion606.com
     ROUTER_PORT=2222
 
 Point a DNS A record for that name at this server. Friends then log in as:

@@ -242,7 +242,18 @@ def set_restart_policy(client: Any, name: str, enabled: bool) -> None:
 
 
 def update_limits(client: Any, name: str, memory: str, cpus: float, cpuset: str = "") -> None:
-    kwargs: dict[str, Any] = {"mem_limit": memory, "nano_cpus": int(cpus * 1e9)}
+    # the update API has no nano_cpus (create-only): quota is period-based.
+    # memswap must accompany mem_limit (create defaults swap to 2x memory;
+    # updating memory alone conflicts with the stale swap limit).
+    from .storage import size_bytes
+
+    mem = size_bytes(memory)
+    kwargs: dict[str, Any] = {
+        "mem_limit": mem,
+        "memswap_limit": mem * 2,
+        "cpu_period": 100_000,
+        "cpu_quota": int(cpus * 100_000),
+    }
     if cpuset:
         kwargs["cpuset_cpus"] = cpuset
     get_container(client, name).update(**kwargs)
