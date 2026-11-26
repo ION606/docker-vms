@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import math
 import sqlite3
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import db, docker_ops, router as ssh_router, storage, sync
+from .. import cpu_alloc, db, docker_ops, router as ssh_router, storage, sync
 from ..auth import check_csrf, flash, hash_password, require_admin, verify_password
 from ..passwords import sha512_crypt
 from ..web import get_db, get_docker, redirect
@@ -343,6 +344,12 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             str(storage.mount_path(user.name, settings.storage_dir)) if storage_size else ""
         )
 
+        cpuset = ""
+        if settings.cpu_pin:
+            used = cpu_alloc.used_cpusets(db.list_instance_records(conn))
+            cores = cpu_alloc.read_topology()
+            cpuset = cpu_alloc.allocate_cpuset(cores, used, math.ceil(cpus))
+
         try:
             docker_ops.create_instance(
                 client,
@@ -360,12 +367,13 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
                 lxcfs=settings.lxcfs,
                 root_bind=root_bind,
                 hide_devices=settings.hide_devices,
+                cpuset=cpuset,
             )
         except Exception:
             if storage_size:
                 storage.remove(user.name, base=settings.storage_dir, runner=runner)
             raise
-        db.create_instance_record(conn, user.name, user.id, port, memory, cpus, storage_size)
+        db.create_instance_record(conn, user.name, user.id, port, memory, cpus, storage_size, cpuset)
 
         hint = f"ssh -p {port} root@<this-server>"
         if settings.router_enabled:
@@ -449,10 +457,19 @@ async def limits(
         cpus = float(str(form.get("cpus", "")))
         if cpus <= 0 or cpus > 64:
             raise docker_ops.ValidationError("CPU count must be between 0 and 64.")
+        settings = request.app.state.settings
+        cpuset = ""
+        if settings.cpu_pin:
+            # reallocate excluding this instance's current pin
+            records = [r for r in db.list_instance_records(conn) if r.name != name]
+            used = cpu_alloc.used_cpusets(records)
+            cores = cpu_alloc.read_topology()
+            cpuset = cpu_alloc.allocate_cpuset(cores, used, math.ceil(cpus))
         client = get_docker(request)
-        docker_ops.update_limits(client, name, memory, cpus)
-        db.update_instance_limits(conn, name, memory, cpus)
-        flash(request, f"Limits for '{name}' set to {memory} / {cpus} CPUs.", "success")
+        docker_ops.update_limits(client, name, memory, cpus, cpuset)
+        db.update_instance_limits(conn, name, memory, cpus, cpuset)
+        flash(request, f"Limits for '{name}' set to {memory} / {cpus} CPUs"
+              + (f" (pinned to {cpuset})." if cpuset else "."), "success")
     except Exception as exc:
         flash(request, _docker_error(exc), "error")
     return redirect(f"/instances/{name}")

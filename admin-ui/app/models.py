@@ -47,3 +47,4 @@ class InstanceRecord:
     cpus: float
     created_at: str
     storage: str = ""
+    cpuset: str = ""

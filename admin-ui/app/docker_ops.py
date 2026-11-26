@@ -171,6 +171,7 @@ def create_instance(
     lxcfs: bool = True,
     root_bind: str = "",
     hide_devices: bool = True,
+    cpuset: str = "",
 ) -> Any:
     if not public_key and not password_hash:
         raise ValidationError("An instance needs an SSH public key or a password.")
@@ -206,6 +207,7 @@ def create_instance(
         nano_cpus=int(cpus * 1e9),
         pids_limit=pids_limit,
         restart_policy={"Name": "unless-stopped"},
+        cpuset_cpus=cpuset or None,
         tmpfs=tmpfs,
         log_config={
             "Type": "json-file",
@@ -239,8 +241,11 @@ def set_restart_policy(client: Any, name: str, enabled: bool) -> None:
     get_container(client, name).update(restart_policy=policy)
 
 
-def update_limits(client: Any, name: str, memory: str, cpus: float) -> None:
-    get_container(client, name).update(mem_limit=memory, nano_cpus=int(cpus * 1e9))
+def update_limits(client: Any, name: str, memory: str, cpus: float, cpuset: str = "") -> None:
+    kwargs: dict[str, Any] = {"mem_limit": memory, "nano_cpus": int(cpus * 1e9)}
+    if cpuset:
+        kwargs["cpuset_cpus"] = cpuset
+    get_container(client, name).update(**kwargs)
 
 
 def replace_key(client: Any, name: str, public_key: str) -> None:

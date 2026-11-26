@@ -37,6 +37,7 @@ class Settings:
     storage_default: str = "5g"
     storage_dir: str = "/var/lib/dvps-admin"
     hide_devices: bool = True
+    cpu_pin: bool = True
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -93,4 +94,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         storage_default=env.get("STORAGE_DEFAULT", "5g"),
         storage_dir=env.get("STORAGE_DIR", "/var/lib/dvps-admin"),
         hide_devices=env.get("HIDE_DEVICES", "").strip().lower() not in {"0", "false", "no"},
+        cpu_pin=env.get("CPU_PIN", "").strip().lower() not in {"0", "false", "no"},
     )

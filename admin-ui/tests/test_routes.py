@@ -81,6 +81,7 @@ def test_create_instance_flow(client, fake_docker):
     assert kwargs["name"] == "alice"
     assert kwargs["ports"] == {"22/tcp": 2201}
     assert kwargs["environment"] == {"SSH_PUBLIC_KEY": KEY}
+    assert kwargs["cpuset_cpus"]  # pinning on by default: got a cpuset
 
     page = client.get("/instances/alice")
     assert page.status_code == 200
@@ -107,7 +108,13 @@ def test_instance_actions(client, fake_docker):
     assert client.post(
         "/instances/alice/limits", data={"memory": "2g", "cpus": "4", "csrf": token}
     ).status_code == 303
-    assert ("update", {"mem_limit": "2g", "nano_cpus": 4_000_000_000}) in container.calls
+    update_calls = [c for c in container.calls if c[0] == "update"]
+    assert any(
+        c[1].get("mem_limit") == "2g" and c[1].get("nano_cpus") == 4_000_000_000
+        for c in update_calls
+    )
+    # pinning on by default: the limits update also re-pins
+    assert any("cpuset_cpus" in c[1] for c in update_calls)
 
     # adding a key via the admin user page syncs it to the instance
     new_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINew new@laptop"

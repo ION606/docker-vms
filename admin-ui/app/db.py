@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS instances (
     memory TEXT NOT NULL,
     cpus REAL NOT NULL,
     storage TEXT NOT NULL DEFAULT '',
+    cpuset TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS requests (
@@ -74,6 +75,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     inst_cols = {row[1] for row in conn.execute("PRAGMA table_info(instances)")}
     if "storage" not in inst_cols:
         conn.execute("ALTER TABLE instances ADD COLUMN storage TEXT NOT NULL DEFAULT ''")
+    if "cpuset" not in inst_cols:
+        conn.execute("ALTER TABLE instances ADD COLUMN cpuset TEXT NOT NULL DEFAULT ''")
     conn.commit()
     # move legacy single-key field into the keys table
     for row in conn.execute(
@@ -136,6 +139,7 @@ def _instance(row: sqlite3.Row) -> InstanceRecord:
         cpus=row["cpus"],
         created_at=row["created_at"],
         storage=row["storage"],
+        cpuset=row["cpuset"],
     )
 
 
@@ -243,12 +247,12 @@ def key_count(conn: sqlite3.Connection, user_id: int) -> int:
 
 def create_instance_record(
     conn: sqlite3.Connection, name: str, user_id: int, port: int, memory: str, cpus: float,
-    storage: str = "",
+    storage: str = "", cpuset: str = "",
 ) -> InstanceRecord:
     cur = conn.execute(
-        "INSERT INTO instances (name, user_id, port, memory, cpus, storage, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (name, user_id, port, memory, cpus, storage, _now()),
+        "INSERT INTO instances (name, user_id, port, memory, cpus, storage, cpuset, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (name, user_id, port, memory, cpus, storage, cpuset, _now()),
     )
     conn.commit()
     return get_instance_record(conn, cur.lastrowid)
@@ -275,10 +279,11 @@ def list_instance_records(conn: sqlite3.Connection) -> list[InstanceRecord]:
 
 
 def update_instance_limits(
-    conn: sqlite3.Connection, name: str, memory: str, cpus: float
+    conn: sqlite3.Connection, name: str, memory: str, cpus: float, cpuset: str = ""
 ) -> None:
     conn.execute(
-        "UPDATE instances SET memory = ?, cpus = ? WHERE name = ?", (memory, cpus, name)
+        "UPDATE instances SET memory = ?, cpus = ?, cpuset = ? WHERE name = ?",
+        (memory, cpus, cpuset, name),
     )
     conn.commit()
 

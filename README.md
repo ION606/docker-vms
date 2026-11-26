@@ -101,6 +101,21 @@ inside a VM shows nothing. Set `HIDE_DEVICES=false` to disable. Docker blocks
 bind-mounts over `/proc`, so `/proc/partitions` remains readable if someone
 cats it directly — cosmetic only.
 
+## CPU pinning
+
+`--cpus 2` alone is a *time quota*: the guest may burn two cores' worth of
+CPU time but still sees all host cores in `htop`/`nproc`. New instances are
+additionally **pinned to whole physical cores** (SMT siblings stay together,
+read from sysfs topology), which both tightens isolation and — combined with
+lxcfs — makes the guest's tools show exactly its allocated cores.
+
+- The allocator hands out free physical cores first; when the host is
+  over-committed, the least-pinned cores get shared.
+- Changing CPU count on the instance page re-pins **live** (no restart).
+- Removing an instance frees its cores. Instances from before this feature
+  stay unpinned until their limits are changed.
+- `CPU_PIN=false` in `/etc/dvps-admin.env` disables pinning (quota only).
+
 ## Storage quotas
 
 New instances get an enforceable storage quota: a sparse ext4 image per

@@ -22,7 +22,9 @@
         {% elif container.owner %}{{ container.owner }}
         {% else %}<span class="muted">unmanaged</span>{% endif %}
       </td></tr>
-    <tr><th>Limits</th><td>{{ container.memory }} / {{ container.cpus or "—" }} cpus · restart: {{ container.restart_policy }}</td></tr>
+    <tr><th>Limits</th><td>{{ container.memory }} / {{ container.cpus or "—" }} cpus
+      {% if record and record.cpuset %} · pinned: <span class="mono">{{ record.cpuset }}</span>{% endif %}
+      · restart: {{ container.restart_policy }}</td></tr>
     <tr><th>Volume</th><td class="mono">{{ container.volume or "—" }}</td></tr>
     {% if stats %}
     <tr><th>Usage</th><td>

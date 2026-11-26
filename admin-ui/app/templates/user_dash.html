@@ -57,7 +57,10 @@
       <table class="kv">
         <tr><th>Status</th><td><span class="badge status-{{ container.status }}">{{ container.status }}</span></td></tr>
         <tr><th>SSH</th><td class="mono">{{ ssh_hint }}</td></tr>
-        <tr><th>Limits</th><td>{{ record.memory }} / {{ record.cpus }} cpus</td></tr>
+        <tr><th>Limits</th><td>{{ record.memory }} / {{ record.cpus }} cpus
+          {% if record.storage %} · storage {{ record.storage }}{% endif %}
+          {% if record.cpuset %} · pinned cores <span class="mono">{{ record.cpuset }}</span>{% endif %}
+        </td></tr>
       </table>
     {% else %}
       <p><span class="badge status-missing">container missing</span> — ask the admin to check it.</p>
