@@ -96,6 +96,26 @@ h3 {
 	border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
 }
 
+.modal {
+	background: var(--card);
+	color: inherit;
+	border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border));
+	border-radius: 10px;
+	padding: 1rem 1.25rem;
+	max-width: 420px;
+}
+
+.modal::backdrop {
+	background: rgba(0, 0, 0, 0.55);
+}
+
+.modal .btnrow {
+	display: flex;
+	gap: 0.75rem;
+	justify-content: flex-end;
+	margin-top: 1rem;
+}
+
 table {
 	width: 100%;
 	border-collapse: collapse;

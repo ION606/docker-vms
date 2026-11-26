@@ -114,7 +114,7 @@
 
 <section class="card danger">
   <h2>Delete user</h2>
-  <form method="post" action="/users/{{ user.name }}/delete" class="stack">
+  <form method="post" action="/users/{{ user.name }}/delete" class="stack" id="delete-user-form">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if instances %}
     <fieldset>
@@ -132,7 +132,49 @@
     {% else %}
       <p class="muted">This user has no instance.</p>
     {% endif %}
-    <button type="submit" class="danger-btn">Delete user</button>
+    <button type="button" class="danger-btn" id="delete-user-open">Delete user</button>
   </form>
+
+  <dialog id="delete-user-modal" class="modal">
+    <h3>Delete user '{{ user.name }}'?</h3>
+    <p id="delete-user-summary" class="muted"></p>
+    <p class="muted">This cannot be undone.</p>
+    <div class="btnrow">
+      <button type="button" id="delete-user-cancel">Cancel</button>
+      <button type="button" class="danger-btn" id="delete-user-confirm">Delete user</button>
+    </div>
+  </dialog>
 </section>
+
+<script>
+(function () {
+  const form = document.getElementById("delete-user-form");
+  const modal = document.getElementById("delete-user-modal");
+  const summary = document.getElementById("delete-user-summary");
+  const actionText = {
+    keep: "Their instances will keep running (the user link is lost).",
+    stop: "Their instances will be stopped (containers and volumes kept).",
+    remove: "Their instance containers will be removed."
+  };
+
+  document.getElementById("delete-user-open").addEventListener("click", function () {
+    const choice = form.querySelector('input[name="instance_action"]:checked');
+    let text = choice ? actionText[choice.value] || "" : "This user has no instance.";
+    if (choice && choice.value === "remove" && form.delete_volume.checked) {
+      text += " Their /root volumes will also be deleted — irreversible without a backup.";
+    }
+    summary.textContent = text;
+    modal.showModal();
+  });
+  document.getElementById("delete-user-cancel").addEventListener("click", function () {
+    modal.close();
+  });
+  document.getElementById("delete-user-confirm").addEventListener("click", function () {
+    form.submit();
+  });
+  modal.addEventListener("click", function (event) {
+    if (event.target === modal) modal.close();
+  });
+})();
+</script>
 {% endblock %}
