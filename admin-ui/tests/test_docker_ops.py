@@ -82,7 +82,9 @@ def test_create_instance_uses_readme_spec():
     assert kwargs["ports"] == {"22/tcp": 2201}
     assert kwargs["volumes"] == {"alice-root": {"bind": "/root", "mode": "rw"}}
     assert kwargs["mem_limit"] == "1g"
-    assert kwargs["nano_cpus"] == 2_000_000_000
+    assert kwargs["cpu_quota"] == 200_000
+    assert kwargs["cpu_period"] == 100_000
+    assert "nano_cpus" not in kwargs
     assert kwargs["pids_limit"] == 1024
     assert kwargs["restart_policy"] == {"Name": "unless-stopped"}
     assert kwargs["labels"]["vms.admin/managed"] == "true"

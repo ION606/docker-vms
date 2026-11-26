@@ -87,6 +87,14 @@ def _to_info(container: Any) -> ContainerInfo:
     host_config = container.attrs.get("HostConfig", {}) or {}
     labels = container.labels or {}
     nano_cpus = host_config.get("NanoCpus") or 0
+    quota = host_config.get("CpuQuota") or 0
+    period = host_config.get("CpuPeriod") or 100_000
+    if nano_cpus:
+        cpus = nano_cpus / 1e9
+    elif quota > 0:
+        cpus = quota / period
+    else:
+        cpus = None
     volumes = host_config.get("Binds") or []
     volume = None
     for bind in volumes:
@@ -100,7 +108,7 @@ def _to_info(container: Any) -> ContainerInfo:
         image=(container.image.tags[0] if container.image.tags else container.image.short_id),
         port=_published_port(container),
         memory=_memory_str(host_config.get("Memory")),
-        cpus=(nano_cpus / 1e9) if nano_cpus else None,
+        cpus=cpus,
         restart_policy=(host_config.get("RestartPolicy") or {}).get("Name", "no"),
         created=container.attrs.get("Created", ""),
         managed=labels.get(MANAGED_LABEL) == "true",
@@ -204,7 +212,8 @@ def create_instance(
         ports={"22/tcp": port},
         volumes=volumes,
         mem_limit=memory,
-        nano_cpus=int(cpus * 1e9),
+        cpu_period=100_000,
+        cpu_quota=int(cpus * 100_000),  # NOT nano_cpus: update forbids mixing them
         pids_limit=pids_limit,
         restart_policy={"Name": "unless-stopped"},
         cpuset_cpus=cpuset or None,
