@@ -342,6 +342,20 @@ def set_request_status(
     conn.commit()
 
 
+def update_request_details(
+    conn: sqlite3.Connection, request_id: int, user_id: int, details: str
+) -> bool:
+    """Edit a request's note while it is still pending. Returns False when the
+    request doesn't belong to the user or has already been handled."""
+    cur = conn.execute(
+        "UPDATE requests SET details = ?"
+        " WHERE id = ? AND user_id = ? AND status = 'pending'",
+        (details, request_id, user_id),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def cancel_request(conn: sqlite3.Connection, request_id: int, user_id: int) -> None:
     conn.execute(
         "DELETE FROM requests WHERE id = ? AND user_id = ? AND status = 'pending'",

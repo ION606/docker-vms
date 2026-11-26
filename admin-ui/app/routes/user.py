@@ -249,6 +249,48 @@ async def remove_key(
     return redirect("/u/")
 
 
+async def _instance_action(
+    request: Request, conn: sqlite3.Connection, fn, success: str
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    record = db.get_instance_for_user(conn, user.id)
+    if record is None:
+        flash(request, "No VM yet — request one below.", "info")
+        return redirect("/u/")
+    try:
+        client = get_docker(request)
+        fn(client, record.name)
+        flash(request, success.format(name=record.name), "success")
+    except Exception as exc:
+        flash(request, f"Could not apply that action: {exc}", "error")
+    return redirect("/u/")
+
+
+@router.post("/instance/start")
+async def instance_start(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return await _instance_action(
+        request, conn, docker_ops.start_instance, "'{name}' started."
+    )
+
+
+@router.post("/instance/stop")
+async def instance_stop(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return await _instance_action(
+        request, conn, docker_ops.stop_instance, "'{name}' stopped (30s grace)."
+    )
+
+
+@router.post("/instance/restart")
+async def instance_restart(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return await _instance_action(
+        request, conn, docker_ops.restart_instance, "'{name}' restarted."
+    )
+
+
 @router.post("/requests")
 async def create_request(
     request: Request, conn: sqlite3.Connection = Depends(get_db)
@@ -272,6 +314,23 @@ async def create_request(
         return redirect("/u/")
     db.create_request(conn, user.id, kind, instance_name, details)
     flash(request, "Request sent to the admin.", "success")
+    return redirect("/u/")
+
+
+@router.post("/requests/{request_id}/note")
+async def edit_request_note(
+    request: Request, request_id: int, conn: sqlite3.Connection = Depends(get_db)
+):
+    user, resp = _get_user(request, conn)
+    if resp:
+        return resp
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    details = str(form.get("details", "")).strip()[:500]
+    if db.update_request_details(conn, request_id, user.id, details):
+        flash(request, "Note updated.", "success")
+    else:
+        flash(request, "That request can't be edited (not yours or already handled).", "error")
     return redirect("/u/")
 
 

@@ -62,6 +62,23 @@
           {% if record.cpuset %} · pinned cores <span class="mono">{{ record.cpuset }}</span>{% endif %}
         </td></tr>
       </table>
+      <div class="btnrow">
+        {% if container.status == "running" %}
+        <form method="post" action="/u/instance/stop" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Stop VM</button>
+        </form>
+        <form method="post" action="/u/instance/restart" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Restart VM</button>
+        </form>
+        {% else %}
+        <form method="post" action="/u/instance/start" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Start VM</button>
+        </form>
+        {% endif %}
+      </div>
     {% else %}
       <p><span class="badge status-missing">container missing</span> — ask the admin to check it.</p>
     {% endif %}
@@ -78,24 +95,28 @@
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="memory">
       <input type="hidden" name="instance" value="{{ record.name }}">
+      <input name="details" placeholder="note (optional)" maxlength="500">
       <button type="submit">Request more memory</button>
     </form>
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="cpu">
       <input type="hidden" name="instance" value="{{ record.name }}">
+      <input name="details" placeholder="note (optional)" maxlength="500">
       <button type="submit">Request more CPUs</button>
     </form>
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="storage">
       <input type="hidden" name="instance" value="{{ record.name }}">
+      <input name="details" placeholder="note (optional)" maxlength="500">
       <button type="submit">Request more storage</button>
     </form>
     {% endif %}
     <form method="post" action="/u/requests" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="kind" value="new_vm">
+      <input name="details" placeholder="note (optional)" maxlength="500">
       <button type="submit">Request a new VM</button>
     </form>
   </div>
@@ -110,10 +131,18 @@
         <td>{{ r.kind.replace('_', ' ') }}</td>
         <td>{{ r.instance_name or "—" }}</td>
         <td><span class="badge status-{{ 'running' if r.status == 'done' else ('exited' if r.status == 'denied' else 'created') }}">{{ r.status }}</span></td>
-        <td>{{ r.admin_note or "—" }}</td>
+        <td>{{ r.details or "—" }}
+          {% if r.admin_note %}<br><span class="muted">admin: {{ r.admin_note }}</span>{% endif %}
+        </td>
         <td>{{ r.created_at[:10] }}</td>
         <td>
           {% if r.status == "pending" %}
+          <form method="post" action="/u/requests/{{ r.id }}/note" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input name="details" value="{{ r.details }}" maxlength="500"
+              placeholder="note (optional)">
+            <button type="submit" class="linklike">save note</button>
+          </form>
           <form method="post" action="/u/requests/{{ r.id }}/cancel" class="inline">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <button type="submit" class="linklike">cancel</button>

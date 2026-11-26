@@ -64,7 +64,9 @@ page. The user dashboard lets them:
 - manage their **SSH keys** (add/remove; synced to the VM and the SSH router
   automatically; removing the last key is blocked when no password is set)
 - see their **VM** (status, limits, SSH command)
-- **request** more memory / CPUs / storage / a new VM
+- **start, stop, and restart** their VM
+- **request** more memory / CPUs / storage / a new VM (each with an optional
+  note, editable while the request is still pending)
 
 Requests land in a queue on the admin dashboard; the admin applies the change
 via the normal instance page and marks the request **Done** (or **Deny** with
