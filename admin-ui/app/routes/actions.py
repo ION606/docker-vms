@@ -445,8 +445,9 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
 
         hint = f"ssh -p {port} root@<this-server>"
         if settings.router_enabled:
-            route_keys = [] if user.password_hash else keys
-            ssh_router.write_route(settings.router_dir, name, port, route_keys)
+            # Keys and password passthrough coexist on a route; sshpiper
+            # advertises both and clients try publickey before password.
+            ssh_router.write_route(settings.router_dir, name, port, keys)
             if settings.router_host:
                 hint = ssh_router.ssh_hint(
                     settings.router_host, settings.router_port, name

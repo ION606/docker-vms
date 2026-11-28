@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import alerts, db
+from . import alerts, db, sync as db_sync
 from .alerts import AlertService
 from .config import Settings, load_settings
 from .routes import actions, pages, user
@@ -51,6 +51,15 @@ def create_app(
     async def lifespan(app: FastAPI):
         monitor = None
         if start_workers:
+            # Converge router routes to current policy (e.g. after an update);
+            # route-only, containers are untouched.
+            conn = db.connect(settings.db_path)
+            try:
+                db_sync.sync_all_routes(conn, settings)
+            except Exception:
+                pass  # routes still work; next key/password change re-syncs
+            finally:
+                conn.close()
             dispatcher = alerts.AlertDispatcher(settings.db_path)
             dispatcher.start()
             app.state.alerts = dispatcher

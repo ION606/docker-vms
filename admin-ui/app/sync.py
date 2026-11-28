@@ -4,8 +4,8 @@ Called after any change to a user's keys or SSH password. Rebuilds, for
 EVERY instance the user owns:
 
 - the instance's /root/.ssh/authorized_keys (all user keys + router mapping key)
-- the sshpiper route (key mode only when the user has no password; the
-  password-wins rule from the router docs)
+- the sshpiper route (always carries the user's keys; password passthrough
+  needs no route key material and works regardless)
 """
 
 from __future__ import annotations
@@ -54,15 +54,34 @@ def sync_user_keys(conn: sqlite3.Connection, user_id: int, client: Any, settings
     sync_instance_authorized_keys(conn, user_id, client, settings, records)
 
     if settings.router_enabled:
-        route_keys = (
-            []
-            if user.password_hash
-            else [k.public_key for k in db.list_keys(conn, user_id)]
-        )
+        # Key auth and password passthrough coexist in sshpiper's workingdir
+        # plugin: routes always carry the user's keys when they have any, and
+        # password passthrough works regardless. Clients try publickey first,
+        # so keys take precedence in practice.
+        route_keys = [k.public_key for k in db.list_keys(conn, user_id)]
         for record in records:
             ssh_router.write_route(
                 settings.router_dir, record.name, record.port, route_keys
             )
+
+
+def sync_all_routes(conn: sqlite3.Connection, settings) -> None:
+    """Rewrite every router route from the DB. Called at panel startup so
+    route files converge to current behavior after an update (e.g. one that
+    changed route policy), without needing a per-user sync trigger. Routes
+    always carry the user's keys when they have any; password passthrough
+    needs no route key material."""
+    if not settings.router_enabled:
+        return
+    keys_cache: dict[int, list[str]] = {}
+    for record in db.list_instance_records(conn):
+        if record.user_id not in keys_cache:
+            keys_cache[record.user_id] = [
+                k.public_key for k in db.list_keys(conn, record.user_id)
+            ]
+        ssh_router.write_route(
+            settings.router_dir, record.name, record.port, keys_cache[record.user_id]
+        )
 
 
 def set_password_on_instances(client: Any, records, password_hash: str) -> None:

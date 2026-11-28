@@ -142,7 +142,7 @@ def _router_client(client, fake_docker, tmp_path):
                       follow_redirects=False)
 
 
-def test_password_user_gets_password_mode_route(client, fake_docker, tmp_path):
+def test_password_user_with_keys_keeps_key_route(client, fake_docker, tmp_path):
     client = _router_client(client, fake_docker, tmp_path)
     login(client)
     token = authed_csrf(client)
@@ -154,13 +154,58 @@ def test_password_user_gets_password_mode_route(client, fake_docker, tmp_path):
     client.post("/instances/create", data={"user_id": "1", "csrf": token})
 
     d = tmp_path / "routes" / "bob"
-    # password set -> password passthrough: no key material in the route
+    # password + keys coexist: route keeps the key material so key auth
+    # works through the router (tried first), password passthrough alongside
+    assert (d / "sshpiper_upstream").exists()
+    assert (d / "authorized_keys").read_text() == KEY + "\n"
+    assert (d / "id_rsa").exists()
+
+
+def test_password_user_without_keys_gets_password_only_route(client, fake_docker, tmp_path):
+    client = _router_client(client, fake_docker, tmp_path)
+    login(client)
+    token = authed_csrf(client)
+    client.post(
+        "/users/create",
+        data={"name": "bob", "password": "hunter2hunter2", "csrf": token},
+    )
+    client.post("/instances/create", data={"user_id": "1", "csrf": token})
+
+    d = tmp_path / "routes" / "bob"
     assert (d / "sshpiper_upstream").exists()
     assert not (d / "authorized_keys").exists()
     assert not (d / "id_rsa").exists()
 
 
-def test_set_and_clear_password_switch_router_mode(client, fake_docker, tmp_path):
+def test_startup_reconcile_restores_stale_routes(client, fake_docker, tmp_path):
+    from app import db, sync as db_sync
+
+    client = _router_client(client, fake_docker, tmp_path)
+    login(client)
+    token = authed_csrf(client)
+    client.post(
+        "/users/create",
+        data={"name": "bob", "public_key": KEY, "password": "hunter2hunter2",
+              "csrf": token},
+    )
+    client.post("/instances/create", data={"user_id": "1", "csrf": token})
+
+    d = tmp_path / "routes" / "bob"
+    # simulate a stale pre-update password-mode route (key material stripped)
+    (d / "authorized_keys").unlink()
+    (d / "id_rsa").unlink()
+
+    conn = db.connect(client.app.state.settings.db_path)
+    try:
+        db_sync.sync_all_routes(conn, client.app.state.settings)
+    finally:
+        conn.close()
+
+    assert (d / "authorized_keys").read_text() == KEY + "\n"
+    assert (d / "id_rsa").exists()
+
+
+def test_set_and_clear_password_keeps_router_keys(client, fake_docker, tmp_path):
     client = _router_client(client, fake_docker, tmp_path)
     login(client)
     token = authed_csrf(client)
@@ -174,8 +219,9 @@ def test_set_and_clear_password_switch_router_mode(client, fake_docker, tmp_path
         "/users/bob/set-password",
         data={"password": "hunter2hunter2", "csrf": authed_csrf(client)},
     )
-    assert not (d / "authorized_keys").exists()  # switched to password mode
-    assert not (d / "id_rsa").exists()
+    # password no longer strips the route's key material
+    assert (d / "authorized_keys").read_text() == KEY + "\n"
+    assert (d / "id_rsa").exists()
 
     client.post("/users/bob/clear-password", data={"csrf": authed_csrf(client)})
-    assert (d / "authorized_keys").read_text() == KEY + "\n"  # back to key mode
+    assert (d / "authorized_keys").read_text() == KEY + "\n"  # keys untouched
