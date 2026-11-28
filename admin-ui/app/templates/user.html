@@ -23,6 +23,8 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>{{ "Reset" if user.web_password_hash else "Set" }} web password (min 8 chars)
       <input name="password" type="password" autocomplete="new-password" required></label>
+    <label><input type="checkbox" name="must_change">
+      Require password change on first login</label>
     <button type="submit">{{ "Reset" if user.web_password_hash else "Enable web access" }}</button>
   </form>
   {% if user.web_password_hash %}
@@ -73,22 +75,22 @@
     <p>
       Instance <a href="/instances/{{ inst.record.name }}">{{ inst.record.name }}</a>
       {% if inst.container %}
-        — <span class="badge status-{{ inst.container.status }}">{{ inst.container.status }}</span>,
-        port {{ inst.container.port or "—" }}
+        · <span class="badge status-{{ inst.container.status }}">{{ inst.container.status }}</span>,
+        port {{ inst.container.port or "-" }}
       {% else %}
-        — <span class="badge status-missing">container missing</span>
+        · <span class="badge status-missing">container missing</span>
       {% endif %}
     </p>
     {% if inst.stats %}
     <p class="muted">
-      CPU {{ inst.stats.cpu_percent if inst.stats.cpu_percent is not none else "—" }}% ·
+      CPU {{ inst.stats.cpu_percent if inst.stats.cpu_percent is not none else "-" }}% ·
       memory {{ inst.stats.mem_usage|bytes }} / {{ inst.stats.mem_limit|bytes }}
       {% if inst.stats.pids is not none %} · {{ inst.stats.pids }} pids{% endif %}
     </p>
     {% endif %}
     {% endfor %}
   {% else %}
-    <p class="muted">No instance for this user yet — create one from the dashboard.</p>
+    <p class="muted">No instance for this user yet. Create one from the dashboard.</p>
   {% endif %}
 </section>
 
@@ -101,9 +103,9 @@
       {% for r in user_requests %}
       <tr>
         <td>{{ r.kind.replace('_', ' ') }}</td>
-        <td>{{ r.instance_name or "—" }}</td>
+        <td>{{ r.instance_name or "-" }}</td>
         <td>{{ r.status }}</td>
-        <td>{{ r.admin_note or "—" }}</td>
+        <td>{{ r.admin_note or "-" }}</td>
         <td>{{ r.created_at[:10] }}</td>
       </tr>
       {% endfor %}
@@ -161,7 +163,7 @@
     const choice = form.querySelector('input[name="instance_action"]:checked');
     let text = choice ? actionText[choice.value] || "" : "This user has no instance.";
     if (choice && choice.value === "remove" && form.delete_volume.checked) {
-      text += " Their /root volumes will also be deleted — irreversible without a backup.";
+      text += " Their /root volumes will also be deleted; irreversible without a backup.";
     }
     summary.textContent = text;
     modal.showModal();

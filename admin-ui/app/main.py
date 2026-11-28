@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -12,6 +13,30 @@ from .alerts import AlertService
 from .config import Settings, load_settings
 from .routes import actions, pages, user
 from .web import STATIC_DIR
+
+
+FORCE_PW_ALLOWLIST = ("/u/login", "/u/logout", "/u/force-password")
+
+
+class ForcePasswordChangeMiddleware:
+    """Redirect a logged-in user with a pending forced password change to the
+    change page, no matter which /u/ route they try to open."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        session = scope.get("session") or {}
+        path = scope.get("path", "")
+        gated = path.startswith("/u/") and not any(
+            path == allowed or path.startswith(allowed + "/")
+            for allowed in FORCE_PW_ALLOWLIST
+        )
+        if scope["type"] == "http" and session.get("force_pw_change") and gated:
+            response = RedirectResponse("/u/force-password", status_code=303)
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 def create_app(
@@ -66,6 +91,7 @@ def create_app(
             docker_client = None
     app.state.docker = docker_client
 
+    app.add_middleware(ForcePasswordChangeMiddleware)
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.session_secret,

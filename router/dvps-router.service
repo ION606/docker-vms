@@ -7,12 +7,12 @@ Requires=docker.service
 Type=simple
 # NOTE: --user root is required: the image defaults to UID 1000, but the
 # panel writes route files as root with mode 0400 and the hostkey dir is
-# root-owned — UID 1000 can neither read routes nor write the host key.
+# root-owned; UID 1000 can neither read routes nor write the host key.
 # The :z / :Z volume suffixes are likewise REQUIRED on SELinux hosts
 # (Fedora). Do not remove either.
 # If a reverse proxy (e.g. Zoraxy stream proxy) forwards to this router,
 # set its Tailscale IP so real client IPs pass through via PROXY protocol.
-# Do NOT edit the value in this file — update.sh overwrites it. Use a
+# Do NOT edit the value in this file; update.sh overwrites it. Use a
 # drop-in instead:  systemctl edit dvps-router
 #   [Service]
 #   Environment=ALLOWED_PROXY_ADDRESSES=100.64.1.2

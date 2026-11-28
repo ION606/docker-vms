@@ -104,7 +104,7 @@ def test_resize_rejected_without_quota(storage_client, fake_docker):
     token = authed_csrf(storage_client)
     storage_client.post("/users/create", data={"name": "bob", "public_key": KEY, "csrf": token})
     # create with quota disabled via empty storage field override not possible;
-    # legacy instances simply have no storage record — simulate by direct db edit
+    # legacy instances simply have no storage record; simulate by direct db edit
     storage_client.post("/instances/create", data={"user_id": "1", "csrf": token})
     import sqlite3
 

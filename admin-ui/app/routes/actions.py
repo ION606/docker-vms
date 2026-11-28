@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import secrets
 import sqlite3
 
 from fastapi import APIRouter, Depends, Request
@@ -80,10 +81,34 @@ async def create_user(request: Request, conn: sqlite3.Connection = Depends(get_d
         email = str(form.get("email", "")).strip()
         if db.get_user_by_name(conn, name):
             raise docker_ops.ValidationError(f"User '{name}' already exists.")
+        web_password = str(form.get("web_password", "")).strip()
+        generated = ""
+        if not web_password:
+            generated = secrets.token_urlsafe(9)
+            web_password = generated
+        if len(web_password) < 8:
+            raise docker_ops.ValidationError(
+                "Web password must be at least 8 characters."
+            )
+        # An auto-generated password is temporary by definition; it always
+        # forces a change on first login.
+        must_change = (
+            form.get("must_change_web_password") == "on" or bool(generated)
+        )
         user = db.create_user(conn, name, key, notes, password_hash)
         if email:
             db.update_user(conn, user.id, email=email)
+        db.set_user_web_password(
+            conn, user.id, hash_password(web_password), must_change=must_change
+        )
         flash(request, f"User '{name}' created.", "success")
+        if generated:
+            flash(
+                request,
+                f"Temporary web password for '{name}': {generated}. Shown only "
+                "this once; the user must change it on first login.",
+                "info",
+            )
     except Exception as exc:
         flash(request, _docker_error(exc), "error")
     return redirect("/")
@@ -242,8 +267,16 @@ async def set_web_password(
     if len(password) < 8:
         flash(request, "Password must be at least 8 characters.", "error")
     else:
-        db.set_user_web_password(conn, user.id, hash_password(password))
-        flash(request, f"Web password set for '{name}'. They can log in at /u/login.", "success")
+        must_change = form.get("must_change") == "on"
+        db.set_user_web_password(
+            conn, user.id, hash_password(password), must_change=must_change
+        )
+        suffix = " They must change it on first login." if must_change else ""
+        flash(
+            request,
+            f"Web password set for '{name}'. They can log in at /u/login.{suffix}",
+            "success",
+        )
     return redirect(f"/users/{name}")
 
 
@@ -323,13 +356,13 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
                 raise docker_ops.ValidationError(f"Instance '{name}' already exists.")
             if db.get_user_by_name(conn, name) is not None:
                 raise docker_ops.ValidationError(
-                    f"'{name}' is a user's login name — pick a different label."
+                    f"'{name}' is a user's login name; pick a different label."
                 )
         else:
             name = user.name
             if db.get_instance_record_by_name(conn, name) is not None:
                 raise docker_ops.ValidationError(
-                    f"'{user.name}' already has an instance named '{name}' — "
+                    f"'{user.name}' already has an instance named '{name}'; "
                     "give the new one a label."
                 )
         memory = docker_ops.validate_memory(str(form.get("memory") or settings.memory))

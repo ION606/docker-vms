@@ -115,7 +115,7 @@ def _loop_device(img: Path, runner: Runner | None) -> str:
     # output like: /dev/loop0: [2049]:12345 (/path/img)
     out = _run(["losetup", "-j", str(img)], runner)
     if not out.strip():
-        raise StorageError(f"No loop device found for {img} — is it mounted?")
+        raise StorageError(f"No loop device found for {img}. Is it mounted?")
     return out.split(":", 1)[0].strip()
 
 

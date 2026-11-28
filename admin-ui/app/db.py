@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     web_password_hash TEXT NOT NULL DEFAULT '',
+    must_change_password INTEGER NOT NULL DEFAULT 0,
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
@@ -98,6 +99,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
     if "web_password_hash" not in cols:
         conn.execute("ALTER TABLE users ADD COLUMN web_password_hash TEXT NOT NULL DEFAULT ''")
+    if "must_change_password" not in cols:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
+        )
     inst_cols = {row[1] for row in conn.execute("PRAGMA table_info(instances)")}
     if "storage" not in inst_cols:
         conn.execute("ALTER TABLE instances ADD COLUMN storage TEXT NOT NULL DEFAULT ''")
@@ -128,6 +133,7 @@ def _user(row: sqlite3.Row) -> User:
         created_at=row["created_at"],
         email=row["email"],
         web_password_hash=row["web_password_hash"],
+        must_change_password=row["must_change_password"],
     )
 
 
@@ -225,9 +231,13 @@ def set_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str
     conn.commit()
 
 
-def set_user_web_password(conn: sqlite3.Connection, user_id: int, web_hash: str) -> None:
+def set_user_web_password(
+    conn: sqlite3.Connection, user_id: int, web_hash: str, must_change: bool = False
+) -> None:
     conn.execute(
-        "UPDATE users SET web_password_hash = ? WHERE id = ?", (web_hash, user_id)
+        "UPDATE users SET web_password_hash = ?, must_change_password = ?"
+        " WHERE id = ?",
+        (web_hash, 1 if must_change else 0, user_id),
     )
     conn.commit()
 

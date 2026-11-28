@@ -52,6 +52,9 @@ async def login(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     ):
         request.session.clear()
         request.session["user_id"] = user.id
+        if user.must_change_password:
+            request.session["force_pw_change"] = True
+            return redirect("/u/force-password")
         return redirect("/u/")
     flash(request, "Invalid username or password.", "error")
     return redirect("/u/login")
@@ -128,6 +131,63 @@ async def update_email(request: Request, conn: sqlite3.Connection = Depends(get_
     return redirect("/u/")
 
 
+def _apply_web_password(
+    request: Request, conn: sqlite3.Connection, user_id: int, new: str
+) -> str | None:
+    """Set the user's web password and mirror it as their SSH password.
+
+    Returns an error message when the SSH half could not be applied (the web
+    password is already changed at that point), else None.
+    """
+    db.set_user_web_password(conn, user_id, hash_password(new))
+    request.session.pop("force_pw_change", None)
+    try:
+        pw_hash = sha512_crypt(new)
+        db.set_user_password(conn, user_id, pw_hash)
+        records = db.list_instances_for_user(conn, user_id)
+        if records:
+            client = get_docker(request)
+            sync.set_password_on_instances(client, records, pw_hash)
+            sync.sync_user_keys(conn, user_id, client, request.app.state.settings)
+    except Exception as exc:
+        return str(exc)
+    return None
+
+
+@router.get("/force-password")
+def force_password_page(request: Request):
+    if not request.session.get("force_pw_change"):
+        return redirect("/u/")
+    return render(request, "user_force_password.html")
+
+
+@router.post("/force-password")
+async def force_password_change(
+    request: Request, conn: sqlite3.Connection = Depends(get_db)
+):
+    uid = require_user(request)
+    if not request.session.get("force_pw_change"):
+        return redirect("/u/")
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    new = str(form.get("password", ""))
+    confirm = str(form.get("confirm", ""))
+    if len(new) < 8:
+        flash(request, "Password must be at least 8 characters.", "error")
+    elif new != confirm:
+        flash(request, "Passwords do not match.", "error")
+    else:
+        err = _apply_web_password(request, conn, uid, new)
+        if err:
+            flash(request, f"Password updated, but the SSH password could not "
+                           f"be synced to your VMs: {err}", "error")
+        else:
+            flash(request, "Password updated. It now works for both web and "
+                           "SSH login.", "success")
+        return redirect("/u/")
+    return redirect("/u/force-password")
+
+
 @router.post("/password")
 async def change_web_password(
     request: Request, conn: sqlite3.Connection = Depends(get_db)
@@ -144,8 +204,13 @@ async def change_web_password(
     elif new != confirm:
         flash(request, "Passwords do not match.", "error")
     else:
-        db.set_user_web_password(conn, user.id, hash_password(new))
-        flash(request, "Web password updated.", "success")
+        err = _apply_web_password(request, conn, user.id, new)
+        if err:
+            flash(request, f"Web password updated, but the SSH password could "
+                           f"not be synced to your VMs: {err}", "error")
+        else:
+            flash(request, "Web password updated (SSH password set to the same "
+                           "value).", "success")
     return redirect("/u/")
 
 
@@ -241,7 +306,7 @@ async def remove_key(
     if db.key_count(conn, user.id) <= 1 and not user.password_hash:
         flash(
             request,
-            "You can't remove your last key while you have no SSH password — "
+            "You can't remove your last key while you have no SSH password; "
             "you'd be locked out.",
             "error",
         )

@@ -5,7 +5,7 @@
 One interactive script sets up a fresh server end to end: system packages
 (docker, python, lxcfs, optionally kata-containers), the `dvps:local` image,
 the admin panel as a systemd service, and optionally the SSH router. It asks
-for everything it needs — no domain required, a plain IP works.
+for everything it needs; no domain required, a plain IP works.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ION606/docker-vms/main/install.sh -o install.sh
@@ -107,7 +107,7 @@ router by password, keys still work on the direct port.
 
 Tools inside a container (`htop`, `free`, `nproc`) read the **host's**
 `/proc`, so a 1 GB instance appears to have the host's full memory. The
-cgroup limit is enforced regardless — this is about what tools *display*.
+cgroup limit is enforced regardless; this is about what tools *display*.
 The fix is [lxcfs](https://linuxcontainers.org/lxcfs/):
 
 ```bash
@@ -122,20 +122,20 @@ shows the instance's real limits. Existing instances get it on recreate. Set
 `LXCFS=false` in `/etc/dvps-admin.env` to disable the mounts.
 
 Related: containers share the host kernel, so `/sys/block` would otherwise
-expose the host's disks to `lsblk` (visibility only — there are no device
+expose the host's disks to `lsblk` (visibility only; there are no device
 nodes, `mknod` is blocked, and the device cgroup denies access; nothing can
 be read or mounted). New instances mask it with an empty tmpfs, so `lsblk`
 inside a VM shows nothing. Set `HIDE_DEVICES=false` to disable. Docker blocks
 bind-mounts over `/proc`, so `/proc/partitions` remains readable if someone
-cats it directly — cosmetic only.
+cats it directly (cosmetic only).
 
 ## CPU pinning
 
 `--cpus 2` alone is a *time quota*: the guest may burn two cores' worth of
 CPU time but still sees all host cores in `htop`/`nproc`. New instances are
 additionally **pinned to whole physical cores** (SMT siblings stay together,
-read from sysfs topology), which both tightens isolation and — combined with
-lxcfs — makes the guest's tools show exactly its allocated cores.
+read from sysfs topology), which both tightens isolation and, combined with
+lxcfs, makes the guest's tools show exactly its allocated cores.
 
 - The allocator hands out free physical cores first; when the host is
   over-committed, the least-pinned cores get shared.
@@ -175,7 +175,7 @@ filesystem.
 ## Password login
 
 Keys remain the recommended default (and the image still ships key-only by
-default), but a friend may instead — or additionally — log in with a password.
+default), but a friend may instead, or additionally, log in with a password.
 The admin panel supports this directly: set a password when creating a user,
 or later from the user's page. Passwords are stored **only as a sha512-crypt
 hash** (`$6$…`), applied to all of the user's running instances immediately
@@ -226,7 +226,7 @@ Instead of handing each friend a port number, you can run
 [sshpiper](https://github.com/tg123/sshpiper) as a single SSH entry point:
 friends connect to one DNS name and the router forwards them to their own
 instance based on the **username** (SSH has no SNI, so the username is what
-routes — use unique instance names). Each instance gets its own routing
+routes; use unique instance names). Each instance gets its own routing
 entry, so a user with several VMs logs in as the VM's name:
 
 ```bash
@@ -244,7 +244,7 @@ trusts).
 yaml plugins alike) offers a user either key auth *or* password passthrough,
 never both. The panel resolves it by precedence: **if the user has a
 password, the router uses password mode; otherwise key mode.** A
-key+password user's key keeps working on the instance's direct port — only
+key+password user's key keeps working on the instance's direct port; only
 the router path is single-mode. Setting or clearing a password in the panel
 switches the user's router mode automatically.
 
@@ -272,7 +272,7 @@ and instance pages show the router SSH command.
   port 22. Friends can drop the `-p 2222` with a `Port 2222` line for the
   host in their `~/.ssh/config`.
 - Routing entries live in `/var/lib/dvps-admin/router/<name>/` and must not
-  be group/other-readable — the panel sets the modes; if you edit by hand,
+  be group/other-readable; the panel sets the modes, and if you edit by hand,
   keep them `0400`.
 - To use port 22 for the router instead, move the host sshd to another port
   or bind it to a LAN/Tailscale address, and set `--port 22` in
@@ -280,7 +280,7 @@ and instance pages show the router SSH command.
 - The router port aggregates SSH brute-force exposure for all instances;
   consider fail2ban. Auth is still enforced per-instance (key-only instances
   stay key-only).
-- The unit's volume mounts carry `:z`/`:Z` suffixes — required on SELinux
+- The unit's volume mounts carry `:z`/`:Z` suffixes, required on SELinux
   hosts (Fedora). Without them the container crash-loops with
   `permission denied` writing its host key. If you hand-edit the unit, keep
   the suffixes.
@@ -310,7 +310,7 @@ arrives from the Zoraxy node):
    sudo systemctl restart dvps-router
    ```
 
-On the server, also restrict port 2222 to the tailnet — the router binds all
+On the server, also restrict port 2222 to the tailnet; the router binds all
 interfaces (`--network host`), and only the Zoraxy node (plus tailnet admins)
 should reach it:
 
@@ -519,7 +519,7 @@ This is irreversible without a backup.
 A purpose-built single-admin web panel lives in `admin-ui/`. It manages users
 (name + SSH public key + notes) and their instances: create, start, stop,
 restart, logs, live stats, CPU/memory limits, key rotation, `/root` backups,
-and removal — all the operations in this README, from a browser.
+and removal: all the operations in this README, from a browser.
 
 It runs as a host process (not a container) and talks to the Docker daemon
 over `/var/run/docker.sock`, so the "no docker.sock in containers" rule above
@@ -558,9 +558,9 @@ Then open `http://localhost:8080` and log in with the admin password.
 Instead of a manual SSH tunnel, you can gate the panel behind a Zoraxy reverse
 proxy reachable only over your tailnet. Three layers, in order:
 
-1. **Tailscale** — nothing off-tailnet can even connect.
-2. **Zoraxy access rule** — IP allowlist / basic auth / client cert.
-3. **Panel password** — keep it; it is cheap insurance against proxy
+1. **Tailscale**: nothing off-tailnet can even connect.
+2. **Zoraxy access rule**: IP allowlist / basic auth / client cert.
+3. **Panel password**: keep it; it is cheap insurance against proxy
    misconfiguration.
 
 Setup:
@@ -602,7 +602,7 @@ instance's published SSH port.
 
 After pulling new code, run the update script from the checkout. It copies
 the app into `/opt/dvps-admin`, refreshes the venv **on the server** (never
-copies one in — see the SELinux note below), restores SELinux contexts,
+copies one in; see the SELinux note below), restores SELinux contexts,
 rebuilds the `dvps:local` image, and restarts the service:
 
 ```bash

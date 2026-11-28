@@ -76,7 +76,7 @@ def _published_port(container: Any) -> int | None:
 
 def _memory_str(nano_bytes: int | None) -> str:
     if not nano_bytes:
-        return "—"
+        return "-"
     for unit, size in (("g", 1 << 30), ("m", 1 << 20), ("k", 1 << 10)):
         if nano_bytes >= size and nano_bytes % size == 0:
             return f"{nano_bytes // size}{unit}"
@@ -158,7 +158,7 @@ def lxcfs_volumes(base: Path = LXCFS_PROC) -> dict[str, dict[str, str]]:
 def host_device_masks() -> dict[str, str]:
     """An empty tmpfs over /sys/block: lsblk/blkid in the guest then show
     nothing about host hardware. (Docker 29 blocks binds over /proc, so
-    /proc/partitions stays visible if someone cats it directly — cosmetic.)"""
+    /proc/partitions stays visible if someone cats it directly; cosmetic.)"""
     return {"/sys/block": ""}
 
 

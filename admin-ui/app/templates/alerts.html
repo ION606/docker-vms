@@ -15,7 +15,7 @@
       <input name="smtp_username" value="{{ smtp.username }}" autocomplete="off"></label>
     <label>Password
       <input name="smtp_password" type="password" autocomplete="new-password"
-        placeholder="{% if has_smtp_password %}(saved — leave blank to keep){% endif %}"></label>
+        placeholder="{% if has_smtp_password %}(saved; leave blank to keep){% endif %}"></label>
     <label>From address
       <input name="smtp_from" type="email" value="{{ smtp['from'] }}"
         placeholder="alerts@example.com"></label>
@@ -59,7 +59,7 @@
         <td>{{ e.channel_kind }}</td>
         <td>{{ e.target }}</td>
         <td><span class="badge status-{{ 'running' if e.status == 'ok' else 'exited' }}">{{ e.status }}</span></td>
-        <td>{{ e.detail or "—" }}</td>
+        <td>{{ e.detail or "-" }}</td>
       </tr>
       {% endfor %}
     </tbody>

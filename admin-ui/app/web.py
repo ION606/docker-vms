@@ -18,7 +18,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 def _format_bytes(value: int | float | None) -> str:
     if value is None:
-        return "—"
+        return "-"
     value = float(value)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
         if value < 1024 or unit == "TiB":

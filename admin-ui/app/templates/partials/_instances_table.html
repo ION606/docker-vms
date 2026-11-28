@@ -19,8 +19,8 @@
         {% endif %}
       </td>
       <td><span class="badge status-{{ c.status }}">{{ c.status }}</span></td>
-      <td>{{ c.port or "—" }}</td>
-      <td>{{ c.memory }} / {{ c.cpus or "—" }} cpu</td>
+      <td>{{ c.port or "-" }}</td>
+      <td>{{ c.memory }} / {{ c.cpus or "-" }} cpu</td>
       <td>{{ c.restart_policy }}</td>
       <td><a href="/instances/{{ c.name }}">manage</a></td>
     </tr>

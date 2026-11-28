@@ -16,9 +16,9 @@
       {% set r = item.request %}
       <tr>
         <td><a href="/users/{{ item.user.name if item.user else '?' }}">{{ item.user.name if item.user else "?" }}</a></td>
-        <td>{{ r.instance_name or "—" }}</td>
+        <td>{{ r.instance_name or "-" }}</td>
         <td>{{ r.kind.replace('_', ' ') }}</td>
-        <td>{{ r.details or "—" }}</td>
+        <td>{{ r.details or "-" }}</td>
         <td>{{ r.created_at[:10] }}</td>
         <td>
           <form method="post" action="/requests/{{ r.id }}/done" class="inline">
@@ -55,9 +55,9 @@
       {% for u in users %}
       <tr>
         <td><a href="/users/{{ u.name }}">{{ u.name }}</a></td>
-        <td>{{ u.email or "—" }}</td>
+        <td>{{ u.email or "-" }}</td>
         <td>{{ key_counts.get(u.id, 0) }}</td>
-        <td>{{ u.notes or "—" }}</td>
+        <td>{{ u.notes or "-" }}</td>
         <td>{{ u.created_at[:10] }}</td>
         <td><a href="/users/{{ u.name }}">manage</a></td>
       </tr>
@@ -78,6 +78,13 @@
     <label>Password <span class="muted">(optional, for password SSH; min 8 chars)</span>
       <input name="password" type="password" autocomplete="new-password"></label>
     <p class="muted">Provide a key, a password, or both.</p>
+    <label>Web password <span class="muted">(for logging in at /u/login; leave
+      blank to auto-generate a temporary one, min 8 chars)</span>
+      <input name="web_password" type="password" autocomplete="new-password"></label>
+    <label><input type="checkbox" name="must_change_web_password"
+      checked> Require password change on first login</label>
+    <p class="muted">Web access is enabled for every user. Auto-generated
+      passwords force a change on first login.</p>
     <label>Email <span class="muted">(optional)</span>
       <input name="email" type="email" placeholder="friend@example.com"></label>
     <label>Notes <input name="notes" placeholder="optional"></label>
@@ -100,7 +107,7 @@
         {% endfor %}
       </select>
     </label>
-    <label>Label <span class="muted">(optional — for a second VM; the name
+    <label>Label <span class="muted">(optional, for a second VM; the name
       becomes &lt;user&gt;-&lt;label&gt;)</span>
       <input name="label" pattern="[a-z0-9][a-z0-9-]{0,20}"
         placeholder="web"></label>
@@ -113,7 +120,7 @@
     <button type="submit" class="primary">Create instance</button>
   </form>
   {% else %}
-  <p class="muted">No users yet — create a user first.</p>
+  <p class="muted">No users yet. Create a user first.</p>
   {% endif %}
 </section>
 {% endblock %}

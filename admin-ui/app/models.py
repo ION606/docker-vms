@@ -13,6 +13,7 @@ class User:
     created_at: str
     email: str = ""
     web_password_hash: str = ""
+    must_change_password: int = 0
 
 
 @dataclass

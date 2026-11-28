@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from conftest import authed_csrf, extract_csrf, login
 
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx friend@laptop"
@@ -45,6 +47,20 @@ def test_user_routes_require_login(client):
         assert resp.status_code in (303, 403), path
 
 
+def test_user_dashboard_has_logout_button(client, fake_docker):
+    _make_user_with_web_access(client)
+    user_login(client)
+    page = client.get("/u/")
+    assert 'action="/u/logout"' in page.text
+    # the admin logout form must not leak into the user dashboard
+    assert 'action="/logout"' not in page.text
+
+
+def test_user_login_page_has_no_logout_button(client, fake_docker):
+    page = client.get("/u/login")
+    assert "Log out" not in page.text
+
+
 def test_user_login_and_logout(client, fake_docker):
     _make_user_with_web_access(client)
     resp = client.post("/u/login", data={"name": "alice", "password": "wrong", "csrf": extract_csrf(client.get("/u/login").text)})
@@ -65,16 +81,28 @@ def test_user_session_redirected_to_own_dashboard(client, fake_docker):
     assert client.get("/").headers["location"] == "/u/"
 
 
-def test_no_web_password_no_login(client):
+def test_web_access_enabled_by_default(client):
     login(client)
     token = authed_csrf(client)
     client.post("/users/create", data={"name": "bob", "public_key": KEY, "csrf": token})
+    # a temporary web password is generated and shown once in the flash
+    match = re.search(
+        r"Temporary web password for &#39;bob&#39;: (\S+?)\.", client.get("/").text
+    )
+    assert match
+    temp_pw = match.group(1)
     client.post("/logout", data={"csrf": authed_csrf(client)})
     resp = client.post(
         "/u/login",
         data={"name": "bob", "password": "anything1", "csrf": extract_csrf(client.get("/u/login").text)},
     )
     assert resp.headers["location"] == "/u/login"
+    resp = client.post(
+        "/u/login",
+        data={"name": "bob", "password": temp_pw, "csrf": extract_csrf(client.get("/u/login").text)},
+    )
+    # auto-generated passwords force a change on first login
+    assert resp.headers["location"] == "/u/force-password"
 
 
 def test_update_email(client, fake_docker):

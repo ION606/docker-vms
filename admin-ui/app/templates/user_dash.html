@@ -23,6 +23,8 @@
       <input name="confirm" type="password" autocomplete="new-password" required></label>
     <button type="submit">Change web password</button>
   </form>
+  <p class="muted">Also sets your SSH password to the same value and applies it
+    to your VMs.</p>
 </section>
 
 <section class="card">
@@ -42,7 +44,7 @@
   </form>
   {% endif %}
   <p class="muted">Applied to your VMs immediately. Via the SSH router, a password
-    takes precedence — your keys keep working on the direct port.</p>
+    takes precedence; your keys keep working on the direct port.</p>
 </section>
 
 <section class="card">
@@ -85,7 +87,7 @@
         {% endif %}
       </div>
     {% else %}
-      <p><span class="badge status-missing">container missing</span> — ask the admin to check it.</p>
+      <p><span class="badge status-missing">container missing</span>. Ask the admin to check it.</p>
     {% endif %}
     {% endfor %}
   {% else %}
@@ -119,7 +121,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="muted">No alert destinations yet — add an email address or webhook below.</p>
+  <p class="muted">No alert destinations yet. Add an email address or webhook below.</p>
   {% endif %}
   <form method="post" action="/u/alerts/channels/add" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -185,9 +187,9 @@
       {% for r in requests %}
       <tr>
         <td>{{ r.kind.replace('_', ' ') }}</td>
-        <td>{{ r.instance_name or "—" }}</td>
+        <td>{{ r.instance_name or "-" }}</td>
         <td><span class="badge status-{{ 'running' if r.status == 'done' else ('exited' if r.status == 'denied' else 'created') }}">{{ r.status }}</span></td>
-        <td>{{ r.details or "—" }}
+        <td>{{ r.details or "-" }}
           {% if r.admin_note %}<br><span class="muted">admin: {{ r.admin_note }}</span>{% endif %}
         </td>
         <td>{{ r.created_at[:10] }}</td>

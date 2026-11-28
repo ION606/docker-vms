@@ -9,7 +9,7 @@
 #
 # It installs all required software, builds the dvps:local image, installs the
 # admin panel as a systemd service, and optionally installs the SSH router.
-# Everything configurable is asked up front. No domain is required — a plain
+# Everything configurable is asked up front. No domain is required; a plain
 # IP address works for the router host.
 set -euo pipefail
 
@@ -72,7 +72,7 @@ echo ">> Configuration (press Enter to accept a [default])"
 while :; do
     read -r -s -p "Admin panel password (min 8 chars): " ADMIN_PW; echo
     [[ ${#ADMIN_PW} -ge 8 ]] && break
-    echo "   too short — 8 characters minimum"
+    echo "   too short; 8 characters minimum"
 done
 read -r -s -p "Repeat admin panel password: " ADMIN_PW2; echo
 if [[ "$ADMIN_PW" != "$ADMIN_PW2" ]]; then
@@ -116,7 +116,7 @@ if prompt_yesno "Install the SSH router (sshpiperd, one entry point for all inst
     DEFAULT_ROUTER_HOST="$(curl -fsSL --max-time 5 https://ifconfig.me 2>/dev/null \
         || ip -4 addr show scope global 2>/dev/null | awk '/inet /{sub(/\/.*$/, "", $2); print $2; exit}' \
         || true)"
-    echo "   A domain name is NOT required — an IP address is fine."
+    echo "   A domain name is NOT required; an IP address is fine."
     prompt ROUTER_HOST "Router hostname or IP (friends connect here)" "$DEFAULT_ROUTER_HOST"
     while [[ -z "$ROUTER_HOST" ]]; do
         prompt ROUTER_HOST "Router hostname or IP (required)"
@@ -262,7 +262,7 @@ if [[ "$BIND_HOST" == "127.0.0.1" ]]; then
     echo " then open http://localhost:$BIND_PORT"
 else
     echo " Admin panel: http://<this-server>:$BIND_PORT"
-    echo " (bound to 0.0.0.0 — consider the hardening notes in the README)"
+    echo " (bound to 0.0.0.0; consider the hardening notes in the README)"
 fi
 if [[ "$ROUTER_ENABLED" == "true" ]]; then
     echo
