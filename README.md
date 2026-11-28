@@ -240,16 +240,18 @@ router's *mapping key* to each instance's `authorized_keys` (publickey
 signatures can't be proxied, so the router re-signs with a key the instance
 trusts).
 
-**Keys take precedence, password remains a fallback.** sshpiper's workingdir
-plugin serves both auth methods on one route: the route's `authorized_keys`
-gates key auth (re-signed upstream with the mapping key), while passwords pass
-straight through to the instance. The panel therefore always writes the
-user's keys to the route when they have any, regardless of password. SSH
-clients try `publickey` before `password`, so a user with both gets key login
-through the router, and the password still works as a fallback. (One
-exception: a user with a password but no keys has a keyless route, so only
-password is possible for them.) Setting or clearing a password in the panel
-syncs the instances immediately; the route keys are unaffected.
+**One auth method per user through the router.** sshpiper's workingdir
+plugin decides a route's auth method from its files: a route *with* key
+material (`authorized_keys` + `id_rsa`) accepts **publickey only**; a
+keyless route accepts **password only** (passthrough). It cannot serve
+both. The panel's precedence rule: **if the user has any SSH keys, the
+router uses key mode; otherwise password mode.** So keys take precedence —
+setting a password never disables key login through the router — but a
+key-holding user's password will *not* work through the router (the
+prompt still appears; the login is rejected). That password remains
+usable on the instance's direct port and console. A password-only user
+(no keys) gets password passthrough. Key/password changes re-sync routes
+automatically, and a reconcile at panel startup converges all routes.
 
 ### Install
 

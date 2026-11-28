@@ -4,8 +4,9 @@ Called after any change to a user's keys or SSH password. Rebuilds, for
 EVERY instance the user owns:
 
 - the instance's /root/.ssh/authorized_keys (all user keys + router mapping key)
-- the sshpiper route (always carries the user's keys; password passthrough
-  needs no route key material and works regardless)
+- the sshpiper route (always carries the user's keys when they have any, so
+  the router is key-only for them; a keyless user gets a keyless route, which
+  is password-passthrough mode)
 """
 
 from __future__ import annotations
@@ -54,10 +55,11 @@ def sync_user_keys(conn: sqlite3.Connection, user_id: int, client: Any, settings
     sync_instance_authorized_keys(conn, user_id, client, settings, records)
 
     if settings.router_enabled:
-        # Key auth and password passthrough coexist in sshpiper's workingdir
-        # plugin: routes always carry the user's keys when they have any, and
-        # password passthrough works regardless. Clients try publickey first,
-        # so keys take precedence in practice.
+        # sshpiper's workingdir plugin is single-mode per route: key
+        # material present -> publickey only; keyless -> password
+        # passthrough only. Routes therefore always carry the user's keys
+        # when they have any (key-wins); password mode applies only to
+        # users with no keys.
         route_keys = [k.public_key for k in db.list_keys(conn, user_id)]
         for record in records:
             ssh_router.write_route(

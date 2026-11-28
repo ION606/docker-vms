@@ -237,8 +237,9 @@ async def set_ssh_password(
             sync.sync_user_keys(conn, user.id, client, request.app.state.settings)
         flash(
             request,
-            "SSH password set. It works via the SSH router alongside your keys: "
-            "clients try your keys first, and the password remains as a fallback.",
+            "SSH password set. It works on the direct port and console. Via the "
+            "SSH router your keys take precedence: key login keeps working, but "
+            "the password itself is not accepted there.",
             "success",
         )
     except Exception as exc:
