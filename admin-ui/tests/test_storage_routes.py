@@ -69,7 +69,6 @@ def test_create_with_quota_uses_bind_mount(storage_client, fake_docker):
         k == "alice-root" for k in kwargs["volumes"]
     )  # no named volume
     assert any("mkfs.ext4" in c for c in storage_client.runner_calls)
-    # instance page shows the quota section
     page = storage_client.get("/instances/alice")
     assert "Storage quota" in page.text
     assert "2G" in page.text

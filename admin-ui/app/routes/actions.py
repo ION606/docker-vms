@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import alerts, cpu_alloc, db, docker_ops, router as ssh_router, storage, sync
 from ..auth import check_csrf, flash, hash_password, require_admin, verify_password
+from ..os_images import OS_LABELS, validate_os
 from ..passwords import sha512_crypt
 from ..web import get_db, get_docker, redirect
 
@@ -25,7 +26,6 @@ def _storage_runner(request: Request):
 
 def _alert(request: Request, user_id: int, event: str, vm_name: str = "",
            details: str = "") -> None:
-    """Fire an alert; a broken alert system must never fail the admin action."""
     try:
         request.app.state.alerts.enqueue(user_id, event, vm_name, details)
     except Exception:
@@ -54,7 +54,6 @@ async def logout(request: Request):
 
 
 def _hash_password_field(form, field: str = "password") -> str:
-    """Return a sha512-crypt hash for the form field, or '' if left blank."""
     password = str(form.get(field, "")).strip()
     if not password:
         return ""
@@ -373,7 +372,11 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
         if cpus <= 0 or cpus > 64:
             raise docker_ops.ValidationError("CPU count must be between 0 and 64.")
 
+        os_key = validate_os(str(form.get("os", "")))
+        image = settings.image_for(os_key)
+
         client = get_docker(request)
+        docker_ops.require_image(client, image, os_key)
         try:
             docker_ops.get_container(client, name)
         except Exception:
@@ -420,7 +423,7 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
         try:
             docker_ops.create_instance(
                 client,
-                image=settings.image,
+                image=image,
                 name=name,
                 port=port,
                 public_key=authorized,
@@ -440,14 +443,13 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
             if storage_size:
                 storage.remove(name, base=settings.storage_dir, runner=runner)
             raise
-        db.create_instance_record(conn, name, user.id, port, memory, cpus, storage_size, cpuset)
+        db.create_instance_record(
+            conn, name, user.id, port, memory, cpus, storage_size, cpuset, os_key
+        )
         _alert(request, user.id, alerts.VM_CREATED, name)
 
         hint = f"ssh -p {port} root@<this-server>"
         if settings.router_enabled:
-            # sshpiper routes are single-mode: with key material the route
-            # is publickey-only, without it password-passthrough-only. Keys
-            # always win when the user has any.
             ssh_router.write_route(settings.router_dir, name, port, keys)
             if settings.router_host:
                 hint = ssh_router.ssh_hint(
@@ -455,7 +457,8 @@ async def create_instance(request: Request, conn: sqlite3.Connection = Depends(g
                 )
         flash(
             request,
-            f"Instance '{name}' created on port {port}. Connect with: {hint}",
+            f"Instance '{name}' ({OS_LABELS[os_key]}) created on port {port}. "
+            f"Connect with: {hint}",
             "success",
         )
         return redirect(f"/instances/{name}")

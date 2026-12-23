@@ -36,6 +36,7 @@ class Request:
     admin_note: str
     created_at: str
     handled_at: str
+    os: str = ""  # new_vm only: the OS the user asked for
 
 
 @dataclass
@@ -70,3 +71,4 @@ class InstanceRecord:
     created_at: str
     storage: str = ""
     cpuset: str = ""
+    os: str = "debian"

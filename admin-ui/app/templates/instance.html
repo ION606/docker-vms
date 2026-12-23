@@ -22,6 +22,8 @@
         {% elif container.owner %}{{ container.owner }}
         {% else %}<span class="muted">unmanaged</span>{% endif %}
       </td></tr>
+    <tr><th>OS</th><td>{{ OS_LABELS.get(record.os, "-") if record else "-" }}
+      · image: <span class="mono">{{ container.image }}</span></td></tr>
     <tr><th>Limits</th><td>{{ container.memory }} / {{ container.cpus or "-" }} cpus
       {% if record and record.cpuset %} · pinned: <span class="mono">{{ record.cpuset }}</span>{% endif %}
       · restart: {{ container.restart_policy }}</td></tr>

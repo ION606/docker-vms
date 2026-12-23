@@ -1,10 +1,4 @@
-"""Host CPU topology discovery and cpuset allocation.
-
-Pins instances to whole physical cores (all SMT siblings of a core) so guests
-see a truthful CPU count through lxcfs and get firmer isolation than a bare
---cpus quota. Free cores are handed out first; when the pool is exhausted,
-the least-pinned cores are shared.
-"""
+"""Pin instances to whole physical cores (SMT siblings together)."""
 
 from __future__ import annotations
 
@@ -15,7 +9,6 @@ from pathlib import Path
 
 
 def _parse_cpu_list(text: str) -> list[int]:
-    """'0-3,32,34-35' -> [0, 1, 2, 3, 32, 34, 35]"""
     cpus: list[int] = []
     for part in text.strip().split(","):
         if not part:
@@ -33,11 +26,7 @@ def format_cpuset(cpus: list[int]) -> str:
 
 
 def read_topology(sysfs_root: str | Path = "/sys/devices/system/cpu") -> list[list[int]]:
-    """Return physical cores as lists of logical CPU ids (SMT siblings together).
-
-    Falls back to one CPU per 'core' when topology files are missing
-    (weird kernels, VMs without SMT exposure).
-    """
+    # Fall back to one CPU per core when topology files are missing.
     root = Path(sysfs_root)
     groups: dict[tuple[int, ...], None] = {}
     cpu_dirs = sorted(
@@ -64,12 +53,7 @@ def read_topology(sysfs_root: str | Path = "/sys/devices/system/cpu") -> list[li
 def allocate_cpuset(
     cores: list[list[int]], used_cpusets: list[str], n_cpus: int
 ) -> str:
-    """Pick cores for an instance wanting n_cpus logical CPUs.
-
-    Prefers completely free physical cores; falls back to the least-pinned
-    ones when the host is over-committed. Returns '' when there is nothing
-    sensible to pin (n_cpus <= 0 or no topology).
-    """
+    # Prefer free cores, then least-pinned ones when over-committed.
     if n_cpus <= 0 or not cores:
         return ""
     per_core = min(len(c) for c in cores)

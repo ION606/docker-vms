@@ -17,9 +17,6 @@ def user(conn):
     return db.create_user(conn, "alice")
 
 
-# --- settings ---
-
-
 def test_get_setting_returns_default_when_missing(conn):
     assert db.get_setting(conn, "smtp_host") == ""
     assert db.get_setting(conn, "smtp_host", "fallback") == "fallback"
@@ -34,9 +31,6 @@ def test_set_setting_overwrites(conn):
     db.set_setting(conn, "smtp_port", "25")
     db.set_setting(conn, "smtp_port", "587")
     assert db.get_setting(conn, "smtp_port") == "587"
-
-
-# --- alert channels ---
 
 
 def test_add_and_list_channels(conn, user):
@@ -72,9 +66,6 @@ def test_add_channel_rejects_bad_kind(conn, user):
         db.add_channel(conn, user.id, "pigeon", "coop 4")
 
 
-# --- subscriptions ---
-
-
 def test_subscriptions_round_trip(conn, user):
     assert db.get_subscriptions(conn, user.id) == set()
     db.set_subscriptions(conn, user.id, {"vm_started", "request_denied"})
@@ -93,12 +84,11 @@ def test_subscriptions_cascade_on_user_delete(conn, user):
     assert db.get_subscriptions(conn, user.id) == set()
 
 
-# --- alert log ---
-
-
 def test_alert_log_round_trip(conn, user):
     db.add_alert_log(conn, user.id, "vm_started", "email", "a@b.c", "ok", "")
-    db.add_alert_log(conn, user.id, "vm_stopped", "webhook", "https://h", "error", "boom")
+    db.add_alert_log(
+        conn, user.id, "vm_stopped", "webhook", "https://h", "error", "boom"
+    )
     entries = db.list_alert_log(conn)
     assert len(entries) == 2
     newest = entries[0]
@@ -114,15 +104,9 @@ def test_alert_log_limit(conn, user):
     assert len(db.list_alert_log(conn, limit=3)) == 3
 
 
-# --- event constants ---
-
-
 def test_event_labels_cover_all_events():
     for event in alerts.ALL_EVENTS:
         assert event in alerts.EVENT_LABELS
-
-
-# --- template rendering ---
 
 
 def test_render_template_replaces_placeholders():
@@ -134,18 +118,21 @@ def test_render_template_replaces_placeholders():
         details="all good",
         time="2026-11-26T00:00:00+00:00",
     )
-    assert out == "alice | alice-dev | vm_started | all good | 2026-11-26T00:00:00+00:00"
+    assert (
+        out == "alice | alice-dev | vm_started | all good | 2026-11-26T00:00:00+00:00"
+    )
 
 
 def test_render_template_leaves_unknown_text_alone():
     out = alerts.render_template(
-        "hello %UNKNOWN% %USER%", user="alice", vm_name="", event="e",
-        details="", time="t",
+        "hello %UNKNOWN% %USER%",
+        user="alice",
+        vm_name="",
+        event="e",
+        details="",
+        time="t",
     )
     assert out == "hello %UNKNOWN% alice"
-
-
-# --- send_email ---
 
 
 class FakeSMTP:
@@ -211,15 +198,10 @@ def test_send_email_starttls_and_login(fake_smtp):
 
 
 def test_send_email_no_tls_no_login(fake_smtp):
-    alerts.send_email(
-        _smtp_cfg(tls="", username="", password=""), "u@e.c", "S", "B"
-    )
+    alerts.send_email(_smtp_cfg(tls="", username="", password=""), "u@e.c", "S", "B")
     smtp = fake_smtp.instances[0]
     assert not smtp.tls_started
     assert smtp.logged_in is None
-
-
-# --- send_webhook ---
 
 
 def test_send_webhook_posts_json(monkeypatch):
@@ -251,18 +233,17 @@ def test_send_webhook_posts_json(monkeypatch):
     assert captured["timeout"] == 10
 
 
-# --- dispatch_alert ---
-
-
 @pytest.fixture
 def sent(monkeypatch):
     record = {"emails": [], "webhooks": []}
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda cfg, to, subject, body: record["emails"].append((to, subject, body)),
     )
     monkeypatch.setattr(
-        alerts, "send_webhook",
+        alerts,
+        "send_webhook",
         lambda url, payload: record["webhooks"].append((url, payload)),
     )
     return record
@@ -303,7 +284,8 @@ def test_dispatch_failing_channel_does_not_block_others(conn, user, monkeypatch)
     db.add_channel(conn, user.id, "email", "alice@example.com")
     db.add_channel(conn, user.id, "webhook", "https://hooks.example.com/x")
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda *a: (_ for _ in ()).throw(OSError("smtp down")),
     )
     webhook_calls = []

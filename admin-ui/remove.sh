@@ -59,4 +59,4 @@ else
     echo "Kept /var/lib/dvps-admin and /srv/dvps (re-run with --purge to delete)"
 fi
 
-echo "Done. Friend instances, volumes, and the dvps image were not touched."
+echo "Done. Friend instances, volumes, and the dvps images were not touched"

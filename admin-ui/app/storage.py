@@ -1,16 +1,12 @@
-"""Loop-backed ext4 storage quotas for instances.
+"""Loop-backed ext4 storage quotas, bind-mounted into containers as /root.
 
-Each quota-managed instance gets a sparse ext4 image, loop-mounted on the
-host and bind-mounted into the container as /root. Guests see a real
-fixed-size filesystem (df reports the quota; writes fail at the limit).
-
-All host mutations run as the panel's root process via subprocess. Tests
-inject a fake `runner`.
+Tests inject a fake `runner` to avoid touching host mounts.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -39,10 +35,7 @@ def _run(cmd: list[str], runner: Runner | None) -> str:
 
 
 def parse_size(size: str) -> str:
-    """Normalize '5g' / '512m' / '2048' to an uppercase GNU suffix form."""
     size = size.strip()
-    import re
-
     if not re.match(r"^\d+[bkmgBKMG]?$", size):
         raise StorageError(f"Invalid size '{size}'. Use e.g. 512m, 5g.")
     return size.upper()
@@ -65,13 +58,11 @@ def mount_path(name: str, base: str = DEFAULT_BASE) -> Path:
 
 
 def _escape_name(name: str) -> str:
-    # systemd unit name escaping for path components: '-' becomes \x2d
     return name.replace("-", "\\x2d")
 
 
 def _unit_name(name: str) -> str:
-    # Mount units MUST be named after Where= (escaped). Mounts live at
-    # /srv/dvps/<name> -> srv-dvps-<name>.mount.
+    # systemd requires mount unit names to match escaped Where= (/srv/dvps/<name>)
     return f"srv-dvps-{_escape_name(name)}.mount"
 
 
@@ -96,7 +87,6 @@ def _write_unit(name: str, base: str) -> None:
 
 
 def create(name: str, size: str, base: str = DEFAULT_BASE, runner: Runner | None = None) -> None:
-    """Create the sparse image, format ext4, write+enable+start the mount unit."""
     size = parse_size(size)
     img = image_path(name, base)
     mnt = mount_path(name, base)
@@ -112,7 +102,6 @@ def create(name: str, size: str, base: str = DEFAULT_BASE, runner: Runner | None
 
 
 def _loop_device(img: Path, runner: Runner | None) -> str:
-    # output like: /dev/loop0: [2049]:12345 (/path/img)
     out = _run(["losetup", "-j", str(img)], runner)
     if not out.strip():
         raise StorageError(f"No loop device found for {img}. Is it mounted?")
@@ -120,7 +109,6 @@ def _loop_device(img: Path, runner: Runner | None) -> str:
 
 
 def grow(name: str, new_size: str, base: str = DEFAULT_BASE, runner: Runner | None = None) -> None:
-    """Grow the image and the live filesystem. Container keeps running."""
     new_size = parse_size(new_size)
     img = image_path(name, base)
     _run(["truncate", "-s", new_size, str(img)], runner)
@@ -130,8 +118,7 @@ def grow(name: str, new_size: str, base: str = DEFAULT_BASE, runner: Runner | No
 
 
 def shrink(name: str, new_size: str, base: str = DEFAULT_BASE, runner: Runner | None = None) -> None:
-    """Shrink the filesystem. Caller must have stopped the container first;
-    the mount is unmounted during the operation and remounted after."""
+    # Caller must stop the container first; unmounted and remounted here.
     new_size = parse_size(new_size)
     img = image_path(name, base)
     _run(["systemctl", "stop", _unit_name(name)], runner)
@@ -142,7 +129,6 @@ def shrink(name: str, new_size: str, base: str = DEFAULT_BASE, runner: Runner | 
 
 
 def remove(name: str, base: str = DEFAULT_BASE, runner: Runner | None = None) -> None:
-    """Unmount, drop the unit, delete the image. Idempotent."""
     unit = _unit_name(name)
     if _unit_path(name).exists() or runner is not None:
         _run(["systemctl", "disable", "--now", unit], runner)
@@ -153,7 +139,6 @@ def remove(name: str, base: str = DEFAULT_BASE, runner: Runner | None = None) ->
 
 
 def usage(name: str, base: str = DEFAULT_BASE) -> dict[str, int] | None:
-    """Filesystem usage of the mounted quota, or None if not mounted."""
     mnt = mount_path(name, base)
     try:
         st = os.statvfs(mnt)

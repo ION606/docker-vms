@@ -7,7 +7,7 @@
 #   1. copy the app code to /opt/dvps-admin (never the venv or build artifacts)
 #   2. create or refresh the venv on the server and reinstall dependencies
 #   3. restore SELinux contexts (files must keep /opt labels, not home labels)
-#   4. rebuild the dvps:local image from dvps/            (--skip-image skips)
+#   4. rebuild the instance images from dvps/             (--skip-image skips)
 #   5. restart the systemd service if it is installed     (--skip-service skips)
 #
 # It never touches /etc/dvps-admin.env, /var/lib/dvps-admin (the database),
@@ -70,9 +70,10 @@ if command -v restorecon &>/dev/null; then
 fi
 
 if [[ $SKIP_IMAGE -eq 0 ]]; then
-    if command -v docker &>/dev/null && [[ -f "$REPO_ROOT/dvps/Dockerfile" ]]; then
-        echo ">> Rebuilding dvps:local image"
-        docker build -t dvps:local "$REPO_ROOT/dvps"
+    if command -v docker &>/dev/null && [[ -f "$REPO_ROOT/dvps/build.sh" ]]; then
+        echo ">> Rebuilding instance images"
+        bash "$REPO_ROOT/dvps/build.sh" \
+            || echo "   WARNING: some images failed to build (see above); continuing" >&2
     else
         echo ">> Skipping image build (docker or dvps/ not found)"
     fi

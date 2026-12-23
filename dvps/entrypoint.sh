@@ -15,9 +15,9 @@ fi
 if [ -n "${SSH_PASSWORD_HASH:-}" ]; then
     # Hash in /etc/shadow format (e.g. $6$... sha512-crypt). Set it, then
     # enable password auth for root via a config fragment that overrides
-    # the key-only defaults in dvps.conf.
+    # the key-only defaults in 10-dvps.conf.
     usermod -p "$SSH_PASSWORD_HASH" root
-    # 00- prefix so it sorts before dvps.conf; sshd uses the first value it sees.
+    # 00- prefix so it sorts before 10-dvps.conf; sshd uses the first value it sees.
     printf '%s\n' \
         'PasswordAuthentication yes' \
         'KbdInteractiveAuthentication yes' \

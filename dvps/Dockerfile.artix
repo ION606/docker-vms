@@ -1,0 +1,19 @@
+# amd64 only: Artix publishes no other architectures.
+FROM artixlinux/artixlinux:base-openrc
+
+# Rolling release: always do a full upgrade (-Syu), never a partial one.
+RUN pacman -Syu --noconfirm --needed \
+    openssh sudo bash-completion ca-certificates curl wget \
+    iproute2 iputils bind procps-ng less nano shadow \
+    && { pacman -Scc --noconfirm || true; } \
+    && rm -f /etc/ssh/ssh_host_*
+
+COPY sshd-dvps.conf /etc/ssh/sshd_config.d/10-dvps.conf
+COPY entrypoint.sh /entrypoint.sh
+# The include must come first: sshd uses the first value it sees.
+RUN chmod 0644 /etc/ssh/sshd_config.d/10-dvps.conf && chmod 0755 /entrypoint.sh \
+    && { grep -qE '^Include +/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config \
+         || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config; }
+
+EXPOSE 22
+ENTRYPOINT ["/entrypoint.sh"]

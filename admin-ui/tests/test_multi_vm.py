@@ -1,5 +1,3 @@
-"""Multiple VMs per user: creation, sync, self-service actions, deletion."""
-
 from __future__ import annotations
 
 from conftest import authed_csrf, login
@@ -55,12 +53,10 @@ def test_label_validation(client, fake_docker):
     _make_user(client)
     _make_instance(client)
 
-    # garbage label fails name validation
     resp = _make_instance(client, label="Web!!")
     assert resp.headers["location"] == "/"
     assert len(fake_docker._containers) == 1
 
-    # same label twice collides with the existing instance
     _make_instance(client, label="web")
     resp = _make_instance(client, label="web")
     assert resp.headers["location"] == "/"
@@ -110,11 +106,9 @@ def test_dashboard_lists_both_vms_with_actions(client, fake_docker):
     page = client.get("/u/")
     assert page.status_code == 200
     assert "alice" in page.text and "alice-web" in page.text
-    # distinct ports → distinct SSH hints
     assert "ssh -p 2201" in page.text
     assert "ssh -p 2202" in page.text
 
-    # stopping one VM leaves the other alone
     resp = client.post(
         "/u/instance/stop",
         data={"csrf": user_csrf(client), "instance": "alice-web"},

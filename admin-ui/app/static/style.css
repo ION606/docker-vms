@@ -43,8 +43,6 @@ body {
 	color: var(--accent-ink);
 }
 
-/* ---- top bar ---- */
-
 .topbar {
 	position: sticky;
 	top: 0;
@@ -88,8 +86,6 @@ body {
 .topbar nav a:hover {
 	color: var(--accent);
 }
-
-/* ---- layout ---- */
 
 main {
 	max-width: 980px;
@@ -169,8 +165,6 @@ h3 {
 	margin-top: 1rem;
 }
 
-/* ---- tables ---- */
-
 table {
 	width: 100%;
 	border-collapse: collapse;
@@ -194,8 +188,6 @@ th {
 table.kv th {
 	width: 8rem;
 }
-
-/* ---- inline elements ---- */
 
 a {
 	color: var(--accent);
@@ -238,15 +230,10 @@ a:hover {
 
 .status-created,
 .status-paused,
-.status-restarting {
-	color: var(--warn);
-}
-
+.status-restarting,
 .status-missing {
 	color: var(--warn);
 }
-
-/* ---- flashes ---- */
 
 .flash {
 	padding: 0.6rem 1rem;
@@ -271,8 +258,6 @@ a:hover {
 	border-left-color: var(--accent);
 	color: var(--text);
 }
-
-/* ---- forms ---- */
 
 form.stack {
 	display: flex;
@@ -418,8 +403,6 @@ pre.logs {
 	word-break: break-all;
 }
 
-/* ---- footer ---- */
-
 .sitefoot {
 	max-width: 980px;
 	margin: 0 auto;
@@ -433,8 +416,6 @@ pre.logs {
 	content: "// ";
 	color: var(--border);
 }
-
-/* ---- scrollbars ---- */
 
 * {
 	scrollbar-width: thin;
@@ -451,8 +432,6 @@ pre.logs {
 	border-radius: 5px;
 	border: 2px solid var(--bg);
 }
-
-/* ---- small screens ---- */
 
 @media (max-width: 640px) {
 	main {

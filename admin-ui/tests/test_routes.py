@@ -47,14 +47,12 @@ def test_create_user_and_validation(client):
     page = client.get("/")
     assert "alice" in page.text
 
-    # invalid name
     resp = client.post(
         "/users/create", data={"name": "BAD NAME", "public_key": KEY, "csrf": token}
     )
     assert resp.status_code == 303
     assert "BAD NAME" not in client.get("/").text
 
-    # private key rejected
     resp = client.post(
         "/users/create",
         data={
@@ -93,7 +91,6 @@ def test_create_instance_flow(client, fake_docker):
     resp = client.post("/instances/create", data={"user_id": "1", "csrf": token})
     assert resp.headers["location"] == "/"
 
-    # with a label it becomes <user>-<label>
     resp = client.post(
         "/instances/create",
         data={"user_id": "1", "label": "web", "csrf": token},
@@ -137,7 +134,6 @@ def test_instance_actions(client, fake_docker):
     ).status_code == 303
     assert any(new_key in call[-1] for call in container.exec_calls)
 
-    # key shows on the user page
     page = client.get("/users/alice")
     assert new_key[:40] in page.text
 
@@ -192,7 +188,6 @@ def test_delete_user_removes_instance(client, fake_docker):
     assert resp.status_code == 303
     assert "alice" not in fake_docker._containers
     assert fake_docker._volumes["alice-root"].removed
-    # user record is gone: detail page redirects back to the dashboard
     resp = client.get("/users/alice")
     assert resp.status_code == 303
     assert resp.headers["location"] == "/"
@@ -203,7 +198,6 @@ def test_all_routes_require_auth(client):
                  "/instances/alice/backup", "/partials/instances"]:
         resp = client.get(path)
         if path == "/":
-            # the home page is public and links to both logins
             assert resp.status_code == 200, path
             assert 'href="/u/login"' in resp.text
         else:

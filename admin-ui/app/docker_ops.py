@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+from docker.errors import ImageNotFound
+
+from .storage import size_bytes
+
 LXCFS_PROC = Path("/var/lib/lxcfs/proc")
 LXCFS_FILES = ("meminfo", "cpuinfo", "uptime", "stat", "diskstats", "swaps")
 
@@ -117,9 +121,24 @@ def _to_info(container: Any) -> ContainerInfo:
     )
 
 
-def list_containers(client: Any, image: str) -> list[ContainerInfo]:
-    containers = client.containers.list(all=True, filters={"ancestor": image})
-    return [_to_info(c) for c in sorted(containers, key=lambda c: c.name)]
+def list_containers(client: Any, images: Iterable[str]) -> list[ContainerInfo]:
+    # match by label (survives image rebuilds) or by one of our images
+    found: dict[str, Any] = {}
+    for filters in ({"label": f"{MANAGED_LABEL}=true"}, {"ancestor": list(images)}):
+        for container in client.containers.list(all=True, filters=filters):
+            found.setdefault(container.name, container)
+    return [_to_info(found[name]) for name in sorted(found)]
+
+
+def require_image(client: Any, image: str, os_key: str) -> None:
+    # don't let docker-py try pulling local-only image names from Docker Hub
+    try:
+        client.images.get(image)
+    except ImageNotFound:
+        raise ValidationError(
+            f"The image '{image}' is not built on this server. Run "
+            f"'dvps/build.sh {os_key}' from the repo checkout, then try again."
+        ) from None
 
 
 def get_container(client: Any, name: str) -> Any:
@@ -144,8 +163,6 @@ def allocate_port(client: Any, db_ports: Iterable[int], start: int, end: int) ->
 
 
 def lxcfs_volumes(base: Path = LXCFS_PROC) -> dict[str, dict[str, str]]:
-    """Read-only bind mounts that make /proc report cgroup limits (htop etc.)
-    when lxcfs is running on the host. Empty dict when it isn't."""
     volumes: dict[str, dict[str, str]] = {}
     if base.is_dir():
         for name in LXCFS_FILES:
@@ -156,9 +173,6 @@ def lxcfs_volumes(base: Path = LXCFS_PROC) -> dict[str, dict[str, str]]:
 
 
 def host_device_masks() -> dict[str, str]:
-    """An empty tmpfs over /sys/block: lsblk/blkid in the guest then show
-    nothing about host hardware. (Docker 29 blocks binds over /proc, so
-    /proc/partitions stays visible if someone cats it directly; cosmetic.)"""
     return {"/sys/block": ""}
 
 
@@ -203,27 +217,27 @@ def create_instance(
         tmpfs = host_device_masks()
     try:
         return client.containers.run(
-        image,
-        name=name,
-        hostname=name,
-        runtime=runtime,
-        security_opt=[security_opt] if security_opt else None,
-        environment=environment,
-        ports={"22/tcp": port},
-        volumes=volumes,
-        mem_limit=memory,
-        cpu_period=100_000,
-        cpu_quota=int(cpus * 100_000),  # NOT nano_cpus: update forbids mixing them
-        pids_limit=pids_limit,
-        restart_policy={"Name": "unless-stopped"},
-        cpuset_cpus=cpuset or None,
-        tmpfs=tmpfs,
-        log_config={
-            "Type": "json-file",
-            "Config": {"max-size": "20m", "max-file": "3"},
-        },
-        labels={MANAGED_LABEL: "true", USER_LABEL: user_name, LABEL_VERSION: "1"},
-        detach=True,
+            image,
+            name=name,
+            hostname=name,
+            runtime=runtime,
+            security_opt=[security_opt] if security_opt else None,
+            environment=environment,
+            ports={"22/tcp": port},
+            volumes=volumes,
+            mem_limit=memory,
+            cpu_period=100_000,
+            cpu_quota=int(cpus * 100_000),  # NOT nano_cpus: update forbids mixing them
+            pids_limit=pids_limit,
+            restart_policy={"Name": "unless-stopped"},
+            cpuset_cpus=cpuset or None,
+            tmpfs=tmpfs,
+            log_config={
+                "Type": "json-file",
+                "Config": {"max-size": "20m", "max-file": "3"},
+            },
+            labels={MANAGED_LABEL: "true", USER_LABEL: user_name, LABEL_VERSION: "1"},
+            detach=True,
         )
     except Exception:
         try:
@@ -251,11 +265,8 @@ def set_restart_policy(client: Any, name: str, enabled: bool) -> None:
 
 
 def update_limits(client: Any, name: str, memory: str, cpus: float, cpuset: str = "") -> None:
-    # the update API has no nano_cpus (create-only): quota is period-based.
-    # memswap must accompany mem_limit (create defaults swap to 2x memory;
-    # updating memory alone conflicts with the stale swap limit).
-    from .storage import size_bytes
-
+    # update uses cpu_period/cpu_quota (nano_cpus is create-only) and requires
+    # memswap_limit alongside mem_limit
     mem = size_bytes(memory)
     kwargs: dict[str, Any] = {
         "mem_limit": mem,
@@ -292,12 +303,12 @@ def _exec_checked(container: Any, cmd: list[str]) -> None:
 
 
 def set_instance_password(client: Any, name: str, password_hash: str) -> None:
-    """Set (or clear, with hash='!') the root password on a running instance
-    and make sure sshd accepts password logins."""
     container = get_container(client, name)
-    # Hash passed as an argv element, never interpolated into the script.
+    # pass the hash as argv so it is never interpolated into the shell script
     _exec_checked(container, ["usermod", "-p", password_hash, "root"])
     if password_hash != "!":
+        # '[s]shd' keeps pkill -f from matching (and killing) this very shell,
+        # whose command line contains the pattern.
         _exec_checked(
             container,
             [
@@ -306,7 +317,7 @@ def set_instance_password(client: Any, name: str, password_hash: str) -> None:
                 " 'KbdInteractiveAuthentication yes' 'PermitRootLogin yes'"
                 " > /etc/ssh/sshd_config.d/00-dvps-password.conf"
                 " && /usr/sbin/sshd -t"
-                " && { pkill -HUP -f 'sshd -D' || :; }",
+                " && { pkill -HUP -f '[s]shd -D' || :; }",
             ],
         )
 
@@ -358,7 +369,6 @@ def remove_instance(client: Any, name: str, delete_volume: bool) -> None:
 
 
 def stream_backup(client: Any, source: str) -> Iterator[bytes]:
-    """Tar.gz a volume name or a host path (quota-managed storage)."""
     is_path = "/" in source
     return client.containers.run(
         "alpine",

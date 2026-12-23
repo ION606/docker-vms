@@ -1,0 +1,3 @@
+{% for key, label in OS_LABELS.items() %}
+<option value="{{ key }}"{% if key == DEFAULT_OS %} selected{% endif %}>{{ label }}</option>
+{% endfor %}

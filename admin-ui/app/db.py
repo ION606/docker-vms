@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS instances (
     cpus REAL NOT NULL,
     storage TEXT NOT NULL DEFAULT '',
     cpuset TEXT NOT NULL DEFAULT '',
+    os TEXT NOT NULL DEFAULT 'debian',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS requests (
@@ -45,7 +46,8 @@ CREATE TABLE IF NOT EXISTS requests (
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'done', 'denied')),
     admin_note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    handled_at TEXT NOT NULL DEFAULT ''
+    handled_at TEXT NOT NULL DEFAULT '',
+    os TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -108,6 +110,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE instances ADD COLUMN storage TEXT NOT NULL DEFAULT ''")
     if "cpuset" not in inst_cols:
         conn.execute("ALTER TABLE instances ADD COLUMN cpuset TEXT NOT NULL DEFAULT ''")
+    if "os" not in inst_cols:
+        # every instance created before the OS choice existed runs Debian
+        conn.execute("ALTER TABLE instances ADD COLUMN os TEXT NOT NULL DEFAULT 'debian'")
+    req_cols = {row[1] for row in conn.execute("PRAGMA table_info(requests)")}
+    if "os" not in req_cols:
+        conn.execute("ALTER TABLE requests ADD COLUMN os TEXT NOT NULL DEFAULT ''")
     conn.commit()
     # move legacy single-key field into the keys table
     for row in conn.execute(
@@ -158,6 +166,7 @@ def _request(row: sqlite3.Row) -> Request:
         admin_note=row["admin_note"],
         created_at=row["created_at"],
         handled_at=row["handled_at"],
+        os=row["os"],
     )
 
 
@@ -172,10 +181,9 @@ def _instance(row: sqlite3.Row) -> InstanceRecord:
         created_at=row["created_at"],
         storage=row["storage"],
         cpuset=row["cpuset"],
+        os=row["os"],
     )
 
-
-# --- users ---
 
 
 def create_user(
@@ -247,8 +255,6 @@ def delete_user(conn: sqlite3.Connection, user_id: int) -> None:
     conn.commit()
 
 
-# --- keys ---
-
 
 def list_keys(conn: sqlite3.Connection, user_id: int) -> list[Key]:
     rows = conn.execute(
@@ -278,17 +284,15 @@ def key_count(conn: sqlite3.Connection, user_id: int) -> int:
     ).fetchone()[0]
 
 
-# --- instances ---
-
 
 def create_instance_record(
     conn: sqlite3.Connection, name: str, user_id: int, port: int, memory: str, cpus: float,
-    storage: str = "", cpuset: str = "",
+    storage: str = "", cpuset: str = "", os: str = "debian",
 ) -> InstanceRecord:
     cur = conn.execute(
-        "INSERT INTO instances (name, user_id, port, memory, cpus, storage, cpuset, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (name, user_id, port, memory, cpus, storage, cpuset, _now()),
+        "INSERT INTO instances (name, user_id, port, memory, cpus, storage, cpuset, os,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (name, user_id, port, memory, cpus, storage, cpuset, os, _now()),
     )
     conn.commit()
     return get_instance_record(conn, cur.lastrowid)
@@ -336,8 +340,6 @@ def delete_instance_record(conn: sqlite3.Connection, name: str) -> None:
     conn.commit()
 
 
-# --- requests ---
-
 
 def create_request(
     conn: sqlite3.Connection,
@@ -345,11 +347,12 @@ def create_request(
     kind: str,
     instance_name: str = "",
     details: str = "",
+    os: str = "",
 ) -> Request:
     cur = conn.execute(
-        "INSERT INTO requests (user_id, instance_name, kind, details, status, created_at)"
-        " VALUES (?, ?, ?, ?, 'pending', ?)",
-        (user_id, instance_name, kind, details, _now()),
+        "INSERT INTO requests (user_id, instance_name, kind, details, os, status, created_at)"
+        " VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+        (user_id, instance_name, kind, details, os, _now()),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM requests WHERE id = ?", (cur.lastrowid,)).fetchone()
@@ -388,8 +391,6 @@ def set_request_status(
 def update_request_details(
     conn: sqlite3.Connection, request_id: int, user_id: int, details: str
 ) -> bool:
-    """Edit a request's note while it is still pending. Returns False when the
-    request doesn't belong to the user or has already been handled."""
     cur = conn.execute(
         "UPDATE requests SET details = ?"
         " WHERE id = ? AND user_id = ? AND status = 'pending'",
@@ -407,8 +408,6 @@ def cancel_request(conn: sqlite3.Connection, request_id: int, user_id: int) -> N
     conn.commit()
 
 
-# --- settings ---
-
 
 def get_setting(conn: sqlite3.Connection, key: str, default: str = "") -> str:
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
@@ -423,8 +422,6 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
     )
     conn.commit()
 
-
-# --- alert channels ---
 
 
 def _channel(row: sqlite3.Row) -> AlertChannel:
@@ -467,8 +464,6 @@ def remove_channel(conn: sqlite3.Connection, channel_id: int, user_id: int) -> N
     conn.commit()
 
 
-# --- alert subscriptions ---
-
 
 def get_subscriptions(conn: sqlite3.Connection, user_id: int) -> set[str]:
     rows = conn.execute(
@@ -494,8 +489,6 @@ def list_subscribed_user_ids(conn: sqlite3.Connection, event: str) -> list[int]:
     ).fetchall()
     return [r["user_id"] for r in rows]
 
-
-# --- alert log ---
 
 
 def _alert_log_entry(row: sqlite3.Row) -> AlertLogEntry:

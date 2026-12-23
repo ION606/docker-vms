@@ -107,7 +107,6 @@ def dispatch_alert(
     vm_name: str = "",
     details: str = "",
 ) -> None:
-    """Send `event` to every channel of a subscribed user; log each attempt."""
     if event not in db.get_subscriptions(conn, user_id):
         return
     user = db.get_user(conn, user_id)
@@ -149,8 +148,7 @@ def dispatch_alert(
 
 
 class AlertService:
-    """Synchronous alert delivery with the same enqueue() signature as
-    AlertDispatcher. Used as the fallback when background workers are off."""
+    """Synchronous fallback for AlertDispatcher when workers are off."""
 
     def __init__(self, db_path: str):
         self.db_path = db_path
@@ -166,7 +164,6 @@ class AlertService:
 
 
 def map_docker_event(event: dict) -> tuple[str, str] | None:
-    """Map a docker events entry to (alert event, container name), or None."""
     if event.get("Type") != "container":
         return None
     attrs = (event.get("Actor") or {}).get("Attributes") or {}
@@ -186,7 +183,7 @@ def map_docker_event(event: dict) -> tuple[str, str] | None:
 
 
 class AlertDispatcher:
-    """Queue-backed alert delivery: enqueue() never blocks a request handler."""
+    """Background queue worker so alert delivery never blocks requests."""
 
     def __init__(self, db_path: str):
         self.db_path = db_path
@@ -228,7 +225,7 @@ class AlertDispatcher:
 
 
 class DockerEventMonitor:
-    """Watches the docker event stream and turns container start/die into alerts."""
+    """Turns docker container start/die events into alerts."""
 
     def __init__(self, docker_client, dispatcher, db_path: str):
         self._client = docker_client

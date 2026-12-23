@@ -9,9 +9,6 @@ from app import alerts, db
 from app.main import create_app
 
 
-# --- map_docker_event ---
-
-
 def _event(action, name="alice", exit_code=None, type_="container"):
     attrs = {"name": name}
     if exit_code is not None:
@@ -25,13 +22,15 @@ def test_map_docker_event_start():
 
 def test_map_docker_event_die_clean():
     assert alerts.map_docker_event(_event("die", exit_code="0")) == (
-        alerts.VM_STOPPED, "alice",
+        alerts.VM_STOPPED,
+        "alice",
     )
 
 
 def test_map_docker_event_die_nonzero():
     assert alerts.map_docker_event(_event("die", exit_code="137")) == (
-        alerts.VM_CRASHED, "alice",
+        alerts.VM_CRASHED,
+        "alice",
     )
 
 
@@ -41,14 +40,12 @@ def test_map_docker_event_ignores_other_actions_and_types():
     assert alerts.map_docker_event(_event("start", name="")) is None
 
 
-# --- AlertDispatcher ---
-
-
 @pytest.fixture
 def recorded_emails(monkeypatch):
     record = []
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda cfg, to, subject, body: record.append((to, subject, body)),
     )
     return record
@@ -98,9 +95,6 @@ def test_dispatcher_survives_unknown_user(settings, recorded_emails):
     assert len(recorded_emails) == 1
 
 
-# --- DockerEventMonitor ---
-
-
 class SpyDispatcher:
     def __init__(self):
         self.calls = []
@@ -118,9 +112,7 @@ class FakeEventsClient:
 
 
 def _monitor(settings, events, spy):
-    return alerts.DockerEventMonitor(
-        FakeEventsClient(events), spy, settings.db_path
-    )
+    return alerts.DockerEventMonitor(FakeEventsClient(events), spy, settings.db_path)
 
 
 def test_monitor_enqueues_for_known_container(settings):
@@ -142,12 +134,7 @@ def test_monitor_enqueues_for_known_container(settings):
     ]
 
 
-# --- lifespan: host_shutdown ---
-
-
-def test_host_shutdown_alert_on_lifespan_exit(
-    settings, fake_docker, monkeypatch
-):
+def test_host_shutdown_alert_on_lifespan_exit(settings, fake_docker, monkeypatch):
     hooks = []
     monkeypatch.setattr(
         alerts, "send_webhook", lambda url, payload: hooks.append((url, payload))

@@ -21,7 +21,10 @@ class Settings:
     bind_port: int = 8080
     port_range_start: int = 2201
     port_range_end: int = 2299
-    image: str = "dvps:local"
+    image: str = "dvps:local"  # the Debian image; the name predates the OS choice
+    image_artix: str = "dvps:artix"
+    image_fedora: str = "dvps:fedora"
+    image_ubuntu: str = "dvps:ubuntu"
     runtime: str = "kata"
     security_opt: str = "label=type:container_kvm_t"
     memory: str = "1g"
@@ -38,6 +41,18 @@ class Settings:
     storage_dir: str = "/var/lib/dvps-admin"
     hide_devices: bool = True
     cpu_pin: bool = True
+
+    def image_for(self, os_key: str) -> str:
+        return {
+            "artix": self.image_artix,
+            "fedora": self.image_fedora,
+            "ubuntu": self.image_ubuntu,
+            "debian": self.image,
+        }[os_key]
+
+    @property
+    def images(self) -> list[str]:
+        return [self.image_artix, self.image_fedora, self.image_ubuntu, self.image]
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -79,6 +94,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         port_range_start=port_start,
         port_range_end=port_end,
         image=env.get("DVPS_IMAGE", "dvps:local"),
+        image_artix=env.get("DVPS_IMAGE_ARTIX", "dvps:artix"),
+        image_fedora=env.get("DVPS_IMAGE_FEDORA", "dvps:fedora"),
+        image_ubuntu=env.get("DVPS_IMAGE_UBUNTU", "dvps:ubuntu"),
         runtime=env.get("DVPS_RUNTIME", "kata"),
         security_opt=env.get("DVPS_SECURITY_OPT", "label=type:container_kvm_t"),
         memory=env.get("MEMORY", "1g"),

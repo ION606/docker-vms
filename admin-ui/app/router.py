@@ -1,17 +1,7 @@
-"""Management of sshpiperd workingdir routing entries.
+"""sshpiperd workingdir routing entries (files must be 0400 or it refuses them).
 
-Layout produced under the router root (mounted into sshpiperd at /var/sshpiper):
-
-    <root>/_mapping_id_rsa          master mapping keypair (private, 0600)
-    <root>/_mapping_id_rsa.pub      its public half
-    <root>/<name>/sshpiper_upstream "root@127.0.0.1:<port>"        (0400)
-    <root>/<name>/authorized_keys   the friend's downstream key(s) (0400)
-    <root>/<name>/id_rsa            copy of the mapping private key (0400)
-
-sshpiperd rejects files accessible to group/other, hence the strict modes.
-The mapping key is needed because publickey auth cannot be proxied
-transparently: sshpiper re-signs with this key, and instances trust its
-public half (the panel appends it to authorized_keys at creation).
+sshpiper re-signs with its own mapping key, so instances must trust
+_mapping_id_rsa.pub in authorized_keys.
 """
 
 from __future__ import annotations
@@ -19,21 +9,20 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
 MAPPING_PRIV = "_mapping_id_rsa"
 MAPPING_PUB = "_mapping_id_rsa.pub"
 
 
 def ensure_mapping_key(router_dir: str | Path) -> tuple[str, str]:
-    """Return (private_pem, public_openssh), generating the keypair on first use."""
     router_dir = Path(router_dir)
     router_dir.mkdir(parents=True, exist_ok=True)
     priv_path = router_dir / MAPPING_PRIV
     pub_path = router_dir / MAPPING_PUB
     if priv_path.exists() and pub_path.exists():
         return priv_path.read_text(), pub_path.read_text().strip()
-
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
     priv_pem = key.private_bytes(
@@ -59,7 +48,7 @@ def mapping_public_key(router_dir: str | Path) -> str:
 
 
 def _write_protected(path: Path, content: str) -> None:
-    # Files are 0400 for sshpiperd, so rewriting in place fails: replace instead.
+    # unlink first so the 0400 file mode never blocks rewriting
     path.unlink(missing_ok=True)
     path.write_text(content)
     path.chmod(0o400)
@@ -71,10 +60,6 @@ def write_route(
     port: int,
     public_key: str | list[str] = "",
 ) -> None:
-    """Create or replace the routing entry for one instance.
-
-    public_key may be a single key, a list of keys, or empty (password mode).
-    """
     if isinstance(public_key, str):
         keys = [public_key] if public_key else []
     else:
@@ -94,7 +79,6 @@ def write_route(
         priv_pem, _ = ensure_mapping_key(router_dir)
         _write_protected(id_rsa, priv_pem)
     else:
-        # password-only user: passthrough needs no key material
         auth_keys.unlink(missing_ok=True)
         id_rsa.unlink(missing_ok=True)
 
@@ -104,7 +88,6 @@ def remove_route(router_dir: str | Path, name: str) -> None:
 
 
 def ssh_hint(router_host: str, router_port: int, name: str) -> str:
-    """The user-facing SSH command when the router is enabled."""
     hint = f"ssh {name}@{router_host}"
     if router_port != 22:
         hint += f" -p {router_port}"

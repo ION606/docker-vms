@@ -1,0 +1,15 @@
+FROM fedora:45
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+    openssh-server openssh-clients sudo bash-completion ca-certificates curl wget \
+    iproute iputils bind-utils procps-ng less nano shadow-utils \
+    glibc-langpack-en \
+    && dnf clean all \
+    && rm -f /etc/ssh/ssh_host_*
+
+COPY sshd-dvps.conf /etc/ssh/sshd_config.d/10-dvps.conf
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 0644 /etc/ssh/sshd_config.d/10-dvps.conf && chmod 0755 /entrypoint.sh
+
+EXPOSE 22
+ENTRYPOINT ["/entrypoint.sh"]

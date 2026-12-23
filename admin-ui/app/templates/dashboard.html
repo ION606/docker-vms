@@ -10,7 +10,7 @@
 <section class="card">
   <h2>Pending requests ({{ pending_requests|length }})</h2>
   <table>
-    <thead><tr><th>User</th><th>VM</th><th>Type</th><th>Details</th><th>When</th><th></th></tr></thead>
+    <thead><tr><th>User</th><th>VM</th><th>Type</th><th>OS</th><th>Details</th><th>When</th><th></th></tr></thead>
     <tbody>
       {% for item in pending_requests %}
       {% set r = item.request %}
@@ -18,6 +18,7 @@
         <td><a href="/users/{{ item.user.name if item.user else '?' }}">{{ item.user.name if item.user else "?" }}</a></td>
         <td>{{ r.instance_name or "-" }}</td>
         <td>{{ r.kind.replace('_', ' ') }}</td>
+        <td>{{ OS_LABELS.get(r.os, "-") }}</td>
         <td>{{ r.details or "-" }}</td>
         <td>{{ r.created_at[:10] }}</td>
         <td>
@@ -105,6 +106,11 @@
           {%- if count %} ({{ count }} VM{{ "s" if count != 1 }}){% endif -%}
         </option>
         {% endfor %}
+      </select>
+    </label>
+    <label>OS
+      <select name="os" required>
+        {% include "partials/_os_options.html" %}
       </select>
     </label>
     <label>Label <span class="muted">(optional, for a second VM; the name

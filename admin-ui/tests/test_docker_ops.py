@@ -92,7 +92,6 @@ def test_create_instance_uses_readme_spec():
 
 
 def test_lxcfs_volumes(tmp_path):
-    # no lxcfs on host -> no mounts
     assert docker_ops.lxcfs_volumes(tmp_path / "nope") == {}
     # lxcfs present -> read-only /proc masks
     proc = tmp_path / "proc"

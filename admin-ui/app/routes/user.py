@@ -6,7 +6,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import alerts, db, docker_ops, sync
+from .. import alerts, db, docker_ops, router as ssh_router, sync
 from ..auth import (
     check_csrf,
     current_user_id,
@@ -16,6 +16,7 @@ from ..auth import (
     verify_password,
 )
 from ..docker_ops import ValidationError
+from ..os_images import validate_os
 from ..passwords import sha512_crypt
 from ..web import get_db, get_docker, redirect, render
 
@@ -82,7 +83,7 @@ def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
             client = get_docker(request)
             containers = {
                 c.name: c
-                for c in docker_ops.list_containers(client, request.app.state.settings.image)
+                for c in docker_ops.list_containers(client, request.app.state.settings.images)
             }
         except Exception:
             containers = {}
@@ -90,8 +91,6 @@ def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     vms = []
     for record in records:
         if settings.router_enabled and settings.router_host:
-            from .. import router as ssh_router
-
             hint = ssh_router.ssh_hint(
                 settings.router_host, settings.router_port, record.name
             )
@@ -134,11 +133,7 @@ async def update_email(request: Request, conn: sqlite3.Connection = Depends(get_
 def _apply_web_password(
     request: Request, conn: sqlite3.Connection, user_id: int, new: str
 ) -> str | None:
-    """Set the user's web password and mirror it as their SSH password.
-
-    Returns an error message when the SSH half could not be applied (the web
-    password is already changed at that point), else None.
-    """
+    # sets web + SSH password; returns an error string if the SSH sync failed
     db.set_user_web_password(conn, user_id, hash_password(new))
     request.session.pop("force_pw_change", None)
     try:
@@ -381,12 +376,19 @@ async def create_request(
         flash(request, "Unknown request type.", "error")
         return redirect("/u/")
     own_names = {r.name for r in db.list_instances_for_user(conn, user.id)}
+    os_key = ""
     if kind == "new_vm":
         instance_name = ""
+        os_raw = str(form.get("os", "")).strip()
+        try:
+            os_key = validate_os(os_raw) if os_raw else ""
+        except ValidationError as exc:
+            flash(request, str(exc), "error")
+            return redirect("/u/")
     elif instance_name not in own_names:
         flash(request, "That instance doesn't belong to you.", "error")
         return redirect("/u/")
-    db.create_request(conn, user.id, kind, instance_name, details)
+    db.create_request(conn, user.id, kind, instance_name, details, os_key)
     flash(request, "Request sent to the admin.", "success")
     return redirect("/u/")
 

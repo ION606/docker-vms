@@ -61,11 +61,9 @@ def test_set_password_applies_to_running_instance(client, fake_docker):
         data={"password": "new secret pass", "csrf": token},
     )
     assert resp.status_code == 303
-    # usermod -p <hash> root executed in the container
     assert any(cmd[:3] == ["usermod", "-p", cmd[2]] and cmd[3] == "root"
                and cmd[2].startswith("$6$")
                for cmd in container.exec_calls)
-    # sshd password fragment written
     assert any("00-dvps-password.conf" in (cmd[2] if len(cmd) > 2 else "")
                for cmd in container.exec_calls if cmd[:2] == ["sh", "-c"])
 

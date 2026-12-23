@@ -1,5 +1,3 @@
-"""Temporary web passwords: admin issues them, user is forced to change on login."""
-
 from __future__ import annotations
 
 import re
@@ -41,7 +39,6 @@ def flag_for(conn, name):
 
 def test_auto_generated_temp_password(client, settings):
     create_user(client)
-    # the generated password is shown once in the flash on the next page
     page = client.get("/")
     assert page.status_code == 200
     match = TEMP_PW_RE.search(page.text)
@@ -104,7 +101,6 @@ def test_gated_user_cannot_reach_other_pages(client):
         assert resp.status_code == 303, path
         assert resp.headers["location"] == "/u/force-password", path
 
-    # allowlisted routes stay reachable
     assert client.get("/u/force-password").status_code == 200
 
 
@@ -143,7 +139,6 @@ def test_forced_password_change_clears_flag_and_gate(client, settings):
     finally:
         conn.close()
 
-    # old temp password no longer works
     client.post("/u/logout", data={"csrf": token})
     resp = user_login(client, "bob", temp_pw)
     assert resp.headers["location"] == "/u/login"

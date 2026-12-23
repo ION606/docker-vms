@@ -27,7 +27,7 @@ def _dashboard_ctx(request: Request, conn: sqlite3.Connection) -> dict[str, Any]
     containers = []
     try:
         client = get_docker(request)
-        containers = docker_ops.list_containers(client, request.app.state.settings.image)
+        containers = docker_ops.list_containers(client, request.app.state.settings.images)
     except Exception as exc:
         docker_error = str(exc)
 
@@ -111,7 +111,7 @@ def user_detail(
         client = get_docker(request)
         containers = {
             c.name: c
-            for c in docker_ops.list_containers(client, request.app.state.settings.image)
+            for c in docker_ops.list_containers(client, request.app.state.settings.images)
         }
     except Exception:
         containers = {}
@@ -152,7 +152,7 @@ def instance_detail(
         client = get_docker(request)
         infos = {
             c.name: c
-            for c in docker_ops.list_containers(client, request.app.state.settings.image)
+            for c in docker_ops.list_containers(client, request.app.state.settings.images)
         }
         info = infos.get(name)
         if info is None:

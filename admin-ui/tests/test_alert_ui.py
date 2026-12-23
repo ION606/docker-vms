@@ -9,9 +9,6 @@ from test_user_dash import _make_user_with_web_access, user_csrf, user_login
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx friend@laptop"
 
 
-# --- admin page ---
-
-
 def test_alerts_page_requires_admin(client):
     resp = client.get("/alerts")
     assert resp.status_code == 303
@@ -84,7 +81,8 @@ def test_blank_password_keeps_stored_value_and_is_never_rendered(client, setting
 def test_admin_test_email(client, monkeypatch):
     sent = []
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda cfg, to, subject, body: sent.append((to, subject, body)),
     )
     login(client)
@@ -94,9 +92,6 @@ def test_admin_test_email(client, monkeypatch):
     assert len(sent) == 1
     assert sent[0][0] == "me@example.com"
     assert "test" in (sent[0][1] + sent[0][2]).lower()
-
-
-# --- user alerts section ---
 
 
 def test_user_dash_shows_alerts_section(client, fake_docker):
@@ -120,7 +115,11 @@ def test_user_add_channels(client, settings, fake_docker):
     assert resp.status_code == 303
     resp = client.post(
         "/u/alerts/channels/add",
-        data={"kind": "webhook", "target": "https://hooks.example.com/x", "csrf": token},
+        data={
+            "kind": "webhook",
+            "target": "https://hooks.example.com/x",
+            "csrf": token,
+        },
     )
     assert resp.status_code == 303
     conn = db.connect(settings.db_path)
@@ -180,7 +179,8 @@ def test_user_remove_channel_ownership(client, settings, fake_docker):
 def test_user_test_channel(client, settings, fake_docker, monkeypatch):
     sent = []
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda cfg, to, subject, body: sent.append((to, subject, body)),
     )
     _make_user_with_web_access(client)
@@ -199,7 +199,8 @@ def test_user_test_channel(client, settings, fake_docker, monkeypatch):
 def test_user_test_channel_ownership(client, settings, fake_docker, monkeypatch):
     sent = []
     monkeypatch.setattr(
-        alerts, "send_email",
+        alerts,
+        "send_email",
         lambda cfg, to, subject, body: sent.append(to),
     )
     _make_user_with_web_access(client)
@@ -219,13 +220,17 @@ def test_user_save_subscriptions(client, settings, fake_docker):
     user_login(client)
     resp = client.post(
         "/u/alerts/subscriptions",
-        data={"events": [alerts.VM_STARTED, alerts.REQUEST_DENIED], "csrf": user_csrf(client)},
+        data={
+            "events": [alerts.VM_STARTED, alerts.REQUEST_DENIED],
+            "csrf": user_csrf(client),
+        },
     )
     assert resp.status_code == 303
     conn = db.connect(settings.db_path)
     try:
         assert db.get_subscriptions(conn, 1) == {
-            alerts.VM_STARTED, alerts.REQUEST_DENIED,
+            alerts.VM_STARTED,
+            alerts.REQUEST_DENIED,
         }
     finally:
         conn.close()

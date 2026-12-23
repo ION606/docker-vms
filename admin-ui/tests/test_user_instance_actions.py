@@ -96,7 +96,6 @@ def test_instance_action_requires_csrf(client, fake_docker):
 
 
 def test_user_cannot_act_on_other_users_instance(client, fake_docker):
-    # bob names alice's instance explicitly; the ownership check refuses it
     _make_user_with_web_access(client, name="alice")
     _make_user_with_web_access(client, name="bob", user_id="2")
     user_login(client, name="bob")

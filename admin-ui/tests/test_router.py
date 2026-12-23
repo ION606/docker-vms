@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import stat
+from dataclasses import replace
 
 from app import router as ssh_router
 
@@ -44,8 +45,6 @@ def test_remove_route(tmp_path):
 
 
 def _router_settings(settings, tmp_path):
-    from dataclasses import replace
-
     return replace(
         settings,
         router_enabled=True,
@@ -67,23 +66,19 @@ def test_instance_create_writes_route_and_mapping_key(client, fake_docker, tmp_p
     client.post("/users/create", data={"name": "alice", "public_key": KEY, "csrf": token})
     client.post("/instances/create", data={"user_id": "1", "csrf": token})
 
-    # container authorized_keys = friend key + mapping key
     _, _, kwargs = fake_docker.run_calls[0]
     env_key = kwargs["environment"]["SSH_PUBLIC_KEY"]
     lines = env_key.split("\n")
     assert lines[0] == KEY
     assert lines[1].startswith("ssh-rsa ")
 
-    # route entry exists
     d = tmp_path / "routes" / "alice"
     assert (d / "sshpiper_upstream").read_text() == "root@127.0.0.1:2201\n"
     assert (d / "authorized_keys").read_text() == KEY + "\n"
 
-    # instance page shows the router command
     page = client.get("/instances/alice")
     assert "ssh alice@vps.example.com -p 2222" in page.text
 
-    # remove instance -> route entry gone
     client.post(
         "/instances/alice/remove",
         data={"confirm": "alice", "csrf": authed_csrf(client)},
@@ -106,7 +101,6 @@ def test_add_key_updates_router_files(client, fake_docker, tmp_path):
     d = tmp_path / "routes" / "alice"
     route_keys = (d / "authorized_keys").read_text().splitlines()
     assert route_keys == [KEY, new_key]
-    # container authorized_keys: both user keys + mapping key
     container = fake_docker._containers["alice"]
     parts = container.exec_calls[-1][-1].split("\n")
     assert parts[0] == KEY
@@ -154,8 +148,6 @@ def test_password_user_with_keys_keeps_key_route(client, fake_docker, tmp_path):
     client.post("/instances/create", data={"user_id": "1", "csrf": token})
 
     d = tmp_path / "routes" / "bob"
-    # password + keys coexist: route keeps the key material so key auth
-    # works through the router (tried first), password passthrough alongside
     assert (d / "sshpiper_upstream").exists()
     assert (d / "authorized_keys").read_text() == KEY + "\n"
     assert (d / "id_rsa").exists()
@@ -219,7 +211,6 @@ def test_set_and_clear_password_keeps_router_keys(client, fake_docker, tmp_path)
         "/users/bob/set-password",
         data={"password": "hunter2hunter2", "csrf": authed_csrf(client)},
     )
-    # password no longer strips the route's key material
     assert (d / "authorized_keys").read_text() == KEY + "\n"
     assert (d / "id_rsa").exists()
 

@@ -3,7 +3,7 @@
 ## Quick install
 
 One interactive script sets up a fresh server end to end: system packages
-(docker, python, lxcfs, optionally kata-containers), the `dvps:local` image,
+(docker, python, lxcfs, optionally kata-containers), the instance images,
 the admin panel as a systemd service, and optionally the SSH router. It asks
 for everything it needs; no domain required, a plain IP works.
 
@@ -31,22 +31,37 @@ router. The manual steps below remain for reference and custom setups.
 - `SSH_PUBLIC_KEY` contains a **public** key. Never collect private keys.
 - Password SSH is optional; see [Password login](#password-login). Prefer keys.
 
-## Build the SSH image
+## Build the instance images
 
-The image files live in `dvps/` (`Dockerfile` + `entrypoint.sh`). Build it:
+Each instance runs one of four operating systems, chosen when it is created:
+
+| OS | Image | Dockerfile | Based on |
+|---|---|---|---|
+| Artix | `dvps:artix` | `Dockerfile.artix` | `artixlinux/artixlinux:base-openrc` (rolling, x86_64 only) |
+| Fedora (default) | `dvps:fedora` | `Dockerfile.fedora` | `fedora:45` |
+| Ubuntu | `dvps:ubuntu` | `Dockerfile.ubuntu` | `ubuntu:26.04` |
+| Debian | `dvps:local` | `Dockerfile` | `debian:trixie-slim` |
+
+They live in `dvps/` and share `entrypoint.sh` and `sshd-dvps.conf`. Build them:
 
 ```bash
-cd dvps
-docker build -t dvps:local .
+./dvps/build.sh                 # all four
+./dvps/build.sh fedora ubuntu   # only these
 ```
+
+The OS is fixed once an instance exists. No init system runs inside any of
+them (sshd is the main process), so `systemctl` and Artix's OpenRC services do
+not work in a guest.
 
 ## Create an instance
 
-Choose a unique name and host port. Example: `alice`, port `2201`.
+Choose a unique name, host port, and image. Example: `alice`, port `2201`,
+Fedora.
 
 ```bash
 NAME=alice
 PORT=2201
+IMAGE=dvps:fedora
 SSH_PUBLIC_KEY='ssh-ed25519 AAAAC3... alice@laptop'
 
 docker volume create "${NAME}-root"
@@ -66,7 +81,7 @@ docker run -d \
   --log-driver json-file \
   --log-opt max-size=20m \
   --log-opt max-file=3 \
-  dvps:local
+  "$IMAGE"
 ```
 
 Repeat with a different `NAME`, `PORT`, and public key for each friend.
@@ -92,16 +107,14 @@ page. The user dashboard lets them:
 - see their **VMs** (status, limits, and SSH command for each)
 - **start, stop, and restart** each VM
 - **request** more memory / CPUs / storage for a specific VM, or a new VM
-  (each with an optional note, editable while the request is still pending)
+  with a preferred OS (each with an optional note, editable while the request is still pending)
 
 Requests land in a queue on the admin dashboard; the admin applies the change
 via the normal instance page and marks the request **Done** (or **Deny** with
 a note). The user sees the outcome in their dashboard.
 
-Users may hold **multiple SSH keys**; all of them are written to the
-instance's `authorized_keys` and the router entry. Note the router's
-one-auth-mode rule still applies: a user with a password logs in through the
-router by password, keys still work on the direct port.
+Users can have several SSH keys; all of them are written to each
+instance's `authorized_keys` and its router entry.
 
 ## Resource visibility (lxcfs)
 
@@ -203,13 +216,13 @@ HASH=$(openssl passwd -6 'the-friends-password')
 # at creation time
 docker run -d --name alice ... \
   --env SSH_PASSWORD_HASH="$HASH" \
-  dvps:local
+  dvps:fedora
 
 # on a running instance
 docker exec alice usermod -p "$HASH" root
 docker exec alice sh -c \
   "printf '%s\n' 'PasswordAuthentication yes' 'KbdInteractiveAuthentication yes' 'PermitRootLogin yes' \
-   > /etc/ssh/sshd_config.d/00-dvps-password.conf && /usr/sbin/sshd -t && { pkill -HUP -f 'sshd -D' || :; }"
+   > /etc/ssh/sshd_config.d/00-dvps-password.conf && /usr/sbin/sshd -t && { pkill -HUP -f '[s]shd -D' || :; }"
 ```
 
 To remove password login from an instance (panel: "Remove password" on the
@@ -342,7 +355,9 @@ Their shell is root **inside the guest VM**, not on the Fedora host.
 ## List instances
 
 ```bash
-docker ps -a --filter ancestor=dvps:local \
+docker ps -a \
+  --filter ancestor=dvps:artix --filter ancestor=dvps:fedora \
+  --filter ancestor=dvps:ubuntu --filter ancestor=dvps:local \
   --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 ```
 
@@ -431,18 +446,18 @@ printf '%s\n' "$NEW_PUBLIC_KEY" |
 
 To make the key survive future recreation, recreate the container with the new `SSH_PUBLIC_KEY`.
 
-## Upgrade the image
+## Upgrade the images
 
 ```bash
-cd dvps
-docker build -t dvps:local .
+./dvps/build.sh
 ```
 
-Running instances do not change automatically. Recreate one instance while preserving its `/root` volume:
+Running instances do not change automatically. Recreate one instance while preserving its `/root` volume. Keep the image it already uses:
 
 ```bash
 NAME=alice
 PORT=2201
+IMAGE=$(docker inspect --format '{{.Config.Image}}' "$NAME")
 SSH_PUBLIC_KEY='ssh-ed25519 AAAAC3... alice@laptop'
 
 docker stop --time 30 "$NAME"
@@ -460,7 +475,7 @@ docker run -d \
   --cpus 2 \
   --pids-limit 1024 \
   --restart unless-stopped \
-  dvps:local
+  "$IMAGE"
 ```
 
 After verifying SSH:
@@ -608,12 +623,13 @@ instance's published SSH port.
 After pulling new code, run the update script from the checkout. It copies
 the app into `/opt/dvps-admin`, refreshes the venv **on the server** (never
 copies one in; see the SELinux note below), restores SELinux contexts,
-rebuilds the `dvps:local` image, and restarts the service:
+rebuilds the instance images, and restarts the service. An image that fails to
+build only prints a warning; the previous one stays in use:
 
 ```bash
 cd /path/to/checkout
 sudo ./admin-ui/update.sh
-sudo ./admin-ui/update.sh --skip-image    # keep the current dvps:local image
+sudo ./admin-ui/update.sh --skip-image    # keep the current images
 sudo ./admin-ui/update.sh --skip-service  # update files only, no restart
 ```
 
@@ -633,7 +649,7 @@ sudo /opt/dvps-admin/remove.sh --purge   # also deletes the database
 ```
 
 This removes the service, `/opt/dvps-admin`, and the env file. It never
-touches friend instances, volumes, or the `dvps` image.
+touches friend instances, volumes, or the `dvps` images.
 
 Development:
 

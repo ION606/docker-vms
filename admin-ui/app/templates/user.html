@@ -62,9 +62,9 @@
   <p class="muted">Applied to the running instance immediately (sshd reloads, which may
     briefly drop open SSH sessions) and stored as a hash so it survives instance recreation.</p>
   {% if router_enabled and user.password_hash and keys %}
-  <p class="muted"><strong>Router note:</strong> sshpiper offers one auth method per
-    user, so this user logs in through the router with their <strong>password</strong>;
-    their keys keep working on the instance's direct port.</p>
+  <p class="muted">Through the SSH router this user logs in with their keys
+    (sshpiper routes are either key-only or password-only); the password works
+    on the instance's direct port.</p>
   {% endif %}
 </section>
 
@@ -74,6 +74,7 @@
     {% for inst in instances %}
     <p>
       Instance <a href="/instances/{{ inst.record.name }}">{{ inst.record.name }}</a>
+      ({{ OS_LABELS.get(inst.record.os, "-") }})
       {% if inst.container %}
         · <span class="badge status-{{ inst.container.status }}">{{ inst.container.status }}</span>,
         port {{ inst.container.port or "-" }}
@@ -102,7 +103,7 @@
     <tbody>
       {% for r in user_requests %}
       <tr>
-        <td>{{ r.kind.replace('_', ' ') }}</td>
+        <td>{{ r.kind.replace('_', ' ') }}{% if r.os %} ({{ OS_LABELS.get(r.os, "-") }}){% endif %}</td>
         <td>{{ r.instance_name or "-" }}</td>
         <td>{{ r.status }}</td>
         <td>{{ r.admin_note or "-" }}</td>

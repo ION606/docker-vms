@@ -7,7 +7,7 @@
 #     curl -fsSL https://raw.githubusercontent.com/ION606/docker-vms/main/install.sh -o install.sh
 #     sudo bash install.sh
 #
-# It installs all required software, builds the dvps:local image, installs the
+# It installs all required software, builds the instance images, installs the
 # admin panel as a systemd service, and optionally installs the SSH router.
 # Everything configurable is asked up front. No domain is required; a plain
 # IP address works for the router host.
@@ -28,7 +28,8 @@ if [[ ! -t 0 ]]; then
     exit 1
 fi
 
-prompt() { # prompt <var> <message> [default]
+# prompt <var> <message> [default]
+prompt() {
     local __var="$1" msg="$2" default="${3:-}" reply
     if [[ -n "$default" ]]; then
         read -r -p "$msg [$default]: " reply
@@ -39,7 +40,8 @@ prompt() { # prompt <var> <message> [default]
     fi
 }
 
-prompt_yesno() { # prompt_yesno <message> [default y|n] -> 0 for yes
+# prompt_yesno <message> [default y|n]
+prompt_yesno() {
     local msg="$1" default="${2:-n}" reply hint="y/N"
     [[ "$default" == "y" ]] && hint="Y/n"
     read -r -p "$msg [$hint]: " reply
@@ -47,7 +49,7 @@ prompt_yesno() { # prompt_yesno <message> [default y|n] -> 0 for yes
     [[ "${reply,,}" == y* ]]
 }
 
-# ---------------------------------------------------------------- distro ----
+# distro
 echo ">> Detecting operating system"
 DISTRO=""
 if [[ -r /etc/os-release ]]; then
@@ -64,7 +66,7 @@ if [[ -z "$DISTRO" ]]; then
 fi
 echo "   $DISTRO family detected (${PRETTY_NAME:-unknown})"
 
-# --------------------------------------------------------------- prompts ----
+# prompts
 echo
 echo ">> Configuration (press Enter to accept a [default])"
 
@@ -124,7 +126,7 @@ if prompt_yesno "Install the SSH router (sshpiperd, one entry point for all inst
     prompt ROUTER_PORT "Router port" "$ROUTER_PORT"
 fi
 
-# ------------------------------------------------------------ software ----
+# software
 echo
 echo ">> Installing system packages"
 if [[ "$DISTRO" == "fedora" ]]; then
@@ -149,7 +151,7 @@ if command -v lxcfs >/dev/null 2>&1 && systemctl list-unit-files lxcfs.service >
     systemctl enable --now lxcfs 2>/dev/null || true
 fi
 
-# ----------------------------------------------------------------- code ----
+# source checkout
 echo ">> Getting the dvps source"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -d "$SCRIPT_DIR/dvps" && -d "$SCRIPT_DIR/admin-ui" ]]; then
@@ -165,10 +167,11 @@ else
     fi
 fi
 
-echo ">> Building the dvps:local image"
-docker build -t dvps:local "$SRC_DIR/dvps"
+echo ">> Building the instance images (Artix, Fedora, Ubuntu, Debian)"
+bash "$SRC_DIR/dvps/build.sh" \
+    || echo "   WARNING: some images failed to build (see above); continuing" >&2
 
-# ---------------------------------------------------------------- panel ----
+# panel
 echo ">> Installing the admin panel to $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR" /var/lib/dvps-admin
 cp -r "$SRC_DIR/admin-ui/app" "$SRC_DIR/admin-ui/tests" "$INSTALL_DIR/"
@@ -198,7 +201,7 @@ if command -v restorecon &>/dev/null; then
     restorecon -RF "$INSTALL_DIR" >/dev/null
 fi
 
-# ------------------------------------------------------------- env file ----
+# env file
 echo ">> Writing $ENV_FILE"
 if [[ -f "$ENV_FILE" ]]; then
     cp "$ENV_FILE" "$ENV_FILE.bak"
@@ -226,7 +229,7 @@ SECURITY_OPT=""
 } > "$ENV_FILE"
 chmod 0600 "$ENV_FILE"
 
-# ------------------------------------------------------------- services ----
+# services
 echo ">> Installing and starting dvps-admin"
 cp "$INSTALL_DIR/dvps-admin.service" /etc/systemd/system/
 # The unit hard-codes 127.0.0.1:8080; honor the chosen bind values via a drop-in.
@@ -251,7 +254,7 @@ if [[ "$ROUTER_ENABLED" == "true" ]]; then
     bash "$SRC_DIR/router/install.sh"
 fi
 
-# --------------------------------------------------------------- summary ----
+# summary
 echo
 echo "============================================================"
 echo " Installation complete."

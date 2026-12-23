@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from docker.errors import ImageNotFound
 from fastapi.testclient import TestClient
 
 from app.auth import hash_password
@@ -92,8 +93,6 @@ class FakeContainers:
 
     def list(self, all=False, filters=None):
         containers = list(self.client._containers.values())
-        if filters and "ancestor" in filters:
-            pass  # all fakes are dvps instances
         return containers
 
     def get(self, name):
@@ -133,6 +132,16 @@ class FakeVolumes:
             raise FakeNotFound(f"no such volume: {name}")
 
 
+class FakeImages:
+    def __init__(self):
+        self.missing: set[str] = set()
+
+    def get(self, name):
+        if name in self.missing:
+            raise ImageNotFound(f"No such image: {name}")
+        return FakeImage()
+
+
 class FakeNotFound(Exception):
     pass
 
@@ -143,6 +152,7 @@ class FakeDockerClient:
         self._volumes: dict[str, FakeVolume] = {}
         self.containers = FakeContainers(self)
         self.volumes = FakeVolumes(self)
+        self.images = FakeImages()
         self.run_calls: list[tuple] = []
 
     def ping(self):
